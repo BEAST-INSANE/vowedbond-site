@@ -1,90 +1,7 @@
-export default async function handler(req, res) {
+import { method, rateBucket, requireVisitor, textField, validConversationId } from "../lib/security.mjs";
+import { allowRate, chatsRequest } from "../lib/db.mjs";
 
-  try {
-
-    const {
-      message,
-      userName,
-      conversationId
-    } = req.body;
-
-    // SAVE USER MESSAGE
-    await fetch(
-      `${process.env.SUPABASE_URL}/rest/v1/chats`,
-      {
-        method: "POST",
-        headers: {
-          apikey:
-            process.env.SUPABASE_ANON_KEY,
-          Authorization:
-            `Bearer ${process.env.SUPABASE_ANON_KEY}`,
-          "Content-Type":
-            "application/json",
-        },
-        body: JSON.stringify({
-          conversation_id:
-            conversationId,
-          user_name:
-            userName,
-          sender: "user",
-          message
-        })
-      }
-    );
-
-    // FETCH LAST MESSAGES FOR MEMORY
-    const historyRes =
-      await fetch(
-        `${process.env.SUPABASE_URL}/rest/v1/chats?conversation_id=eq.${conversationId}&select=sender,message&order=created_at.asc&limit=12`,
-        {
-          headers: {
-            apikey:
-              process.env.SUPABASE_ANON_KEY,
-            Authorization:
-              `Bearer ${process.env.SUPABASE_ANON_KEY}`,
-          },
-        }
-      );
-
-    const historyData =
-      await historyRes.json();
-
-    // CONVERT TO OPENROUTER FORMAT
-    const conversationHistory =
-      historyData.map((msg) => ({
-        role:
-          msg.sender === "user"
-            ? "user"
-            : "assistant",
-        content: msg.message
-      }));
-
-    // AI RESPONSE
-    const aiRes = await fetch(
-      "https://openrouter.ai/api/v1/chat/completions",
-      {
-        method: "POST",
-        headers: {
-          Authorization:
-            `Bearer ${process.env.OPENROUTER_API_KEY}`,
-          "Content-Type":
-            "application/json",
-          "HTTP-Referer":
-            "https://vowedbond.vercel.app",
-          "X-Title":
-            "Vowed Bond"
-        },
-        body: JSON.stringify({
-          model:
-            "openai/gpt-4o-mini",
-
-          temperature: 0.7,
-
-          messages: [
-
-            {
-              role: "system",
-              content: `
+const SYSTEM_PROMPT = `
 You are Vowed Bond AI, the official AI assistant for Vowed Bond.
 
 Vowed Bond builds:
@@ -228,61 +145,59 @@ Say pricing depends on:
 13. TONE:
 You should sound like a modern SaaS startup assistant:
 smart, calm, polished, confident, and useful.
-`
-            },
+`;
 
-            // MEMORY MESSAGES
-            ...conversationHistory
-
-          ]
-        })
-      }
-    );
-
-    const aiData =
-      await aiRes.json();
-
-    const reply =
-      aiData.choices?.[0]?.message
-        ?.content ||
-      "No response.";
-
-    // SAVE AI MESSAGE
-    await fetch(
-      `${process.env.SUPABASE_URL}/rest/v1/chats`,
-      {
-        method: "POST",
-        headers: {
-          apikey:
-            process.env.SUPABASE_ANON_KEY,
-          Authorization:
-            `Bearer ${process.env.SUPABASE_ANON_KEY}`,
-          "Content-Type":
-            "application/json",
-        },
-        body: JSON.stringify({
-          conversation_id:
-            conversationId,
-          user_name:
-            userName,
-          sender: "ai",
-          message: reply
-        })
-      }
-    );
-
-    return res.status(200).json({
-      reply
-    });
-
-  } catch (error) {
-
-    console.log(error);
-
-    return res.status(500).json({
-      error: error.message
-    });
-
+export default async function handler(req, res) {
+  if (!method(req, res, "POST")) return;
+  const { message, userName, conversationId } = req.body || {};
+  if (!validConversationId(conversationId) || !textField(message, 4000) || !textField(userName, 80)) {
+    return res.status(400).json({ error: "Invalid message" });
   }
+  if (!requireVisitor(req, res, conversationId)) return;
+  try {
+    if (!(await allowRate(rateBucket(req, "chat"), 60, 60))) {
+      res.setHeader("Retry-After", "60");
+      return res.status(429).json({ error: "Please try again later" });
+    }
+    await chatsRequest({ method: "POST", body: {
+      conversation_id: conversationId, user_name: userName.trim(), sender: "user", message: message.trim()
+    } });
+    const handoffs = await chatsRequest({ query: {
+      conversation_id: `eq.${conversationId}`, sender: "eq.system",
+      message: "eq.HUMAN SUPPORT REQUEST", select: "id", limit: 1
+    } });
+    if (handoffs.length) return res.status(200).json({ humanRequested: true });
 
+    const history = await chatsRequest({ query: {
+      conversation_id: `eq.${conversationId}`, select: "sender,message",
+      order: "created_at.desc", limit: 12
+    } });
+    const messages = history.reverse()
+      .filter(x => ["user", "ai", "admin"].includes(x.sender) && typeof x.message === "string")
+      .map(x => ({ role: x.sender === "user" ? "user" : "assistant", content: x.message.slice(0, 4000) }));
+    if (!process.env.OPENROUTER_API_KEY) throw new Error("AI setup missing");
+    const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${process.env.OPENROUTER_API_KEY}`,
+        "Content-Type": "application/json",
+        "HTTP-Referer": "https://vowedbond.vercel.app", "X-Title": "Vowed Bond"
+      },
+      body: JSON.stringify({
+        model: "openai/gpt-4o-mini", temperature: 0.7, max_tokens: 512,
+        messages: [{ role: "system", content: SYSTEM_PROMPT }, ...messages]
+      }),
+      signal: AbortSignal.timeout(20000)
+    });
+    if (!response.ok) throw new Error("AI request failed");
+    const data = await response.json();
+    const reply = data.choices?.[0]?.message?.content;
+    if (!textField(reply, 16000)) throw new Error("Invalid AI response");
+    await chatsRequest({ method: "POST", body: {
+      conversation_id: conversationId, user_name: userName.trim(), sender: "ai", message: reply
+    } });
+    return res.status(200).json({ reply });
+  } catch {
+    return res.status(503).json({ error: "Could not process message" });
+  }
 }

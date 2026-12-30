@@ -1,51 +1,16 @@
+import { method, requireAdmin, textField, validConversationId } from "../lib/security.mjs";
+import { chatsRequest } from "../lib/db.mjs";
+
 export default async function handler(req, res) {
-
-  if (req.method !== "POST") {
-
-    return res.status(405).json({
-      error: "Method not allowed"
-    });
-
+  if (!method(req, res, "POST") || !requireAdmin(req, res)) return;
+  const { conversation_id, reply } = req.body || {};
+  if (!validConversationId(conversation_id) || !textField(reply, 4000)) {
+    return res.status(400).json({ error: "Invalid reply" });
   }
-
   try {
-
-    const {
-      conversation_id,
-      reply
-    } = req.body;
-
-    // SAVE ADMIN MESSAGE
-    await fetch(
-      `${process.env.SUPABASE_URL}/rest/v1/chats`,
-      {
-        method: "POST",
-        headers: {
-          apikey:
-            process.env.SUPABASE_ANON_KEY,
-          Authorization:
-            `Bearer ${process.env.SUPABASE_ANON_KEY}`,
-          "Content-Type":
-            "application/json",
-        },
-        body: JSON.stringify({
-          conversation_id,
-          sender: "admin",
-          message: reply
-        })
-      }
-    );
-
-    return res.status(200).json({
-      success: true
-    });
-
-  } catch (error) {
-
-    return res.status(500).json({
-      error: error.message
-    });
-
+    await chatsRequest({ method: "POST", body: { conversation_id, sender: "admin", message: reply.trim() } });
+    return res.status(200).json({ success: true });
+  } catch {
+    return res.status(503).json({ error: "Could not send reply" });
   }
-
 }

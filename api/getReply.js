@@ -1,47 +1,17 @@
+import { method, requireVisitor } from "../lib/security.mjs";
+import { chatsRequest } from "../lib/db.mjs";
+
 export default async function handler(req, res) {
-
+  if (!method(req, res, "GET")) return;
+  const visitor = requireVisitor(req, res);
+  if (!visitor) return;
   try {
-
-    const {
-      conversationId
-    } = req.query;
-
-    if (!conversationId) {
-
-      return res.status(400).json({
-        error:
-          "conversationId required"
-      });
-
-    }
-
-    const response =
-      await fetch(
-        `${process.env.SUPABASE_URL}/rest/v1/chats?conversation_id=eq.${conversationId}&sender=eq.admin&select=id,message,created_at&order=created_at.desc&limit=1`,
-        {
-          headers: {
-            apikey:
-              process.env.SUPABASE_ANON_KEY,
-            Authorization:
-              `Bearer ${process.env.SUPABASE_ANON_KEY}`,
-          },
-        }
-      );
-
-    const data =
-      await response.json();
-
-    return res
-      .status(200)
-      .json(data[0] || {});
-
-  } catch (error) {
-
-    return res.status(500).json({
-      error:
-        error.message
-    });
-
+    const rows = await chatsRequest({ query: {
+      conversation_id: `eq.${visitor.id}`, sender: "eq.admin",
+      select: "id,message,created_at", order: "created_at.desc", limit: 1
+    } });
+    return res.status(200).json(rows[0] || {});
+  } catch {
+    return res.status(503).json({ error: "Could not load reply" });
   }
-
 }
