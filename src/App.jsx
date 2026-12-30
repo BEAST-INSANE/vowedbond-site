@@ -145,6 +145,10 @@ export default function App() {
 
   const chatRef = useRef(null);
   const inputRef = useRef(null);
+  const visitorPromiseRef = useRef(null);
+  const [visitorReady, setVisitorReady] = useState(false);
+  const [visitorError, setVisitorError] = useState(false);
+  const [visitorRetry, setVisitorRetry] = useState(0);
 
   const scrollToSection = (id) => {
     const el = document.getElementById(id);
@@ -184,162 +188,108 @@ export default function App() {
     }
   }, [chatOpen, showNamePopup]);
 
-  // CHECK IF CHAT EXISTS
+  // The server issues the conversation ID and an HttpOnly, signed cookie.
+  // Legacy IDs cannot prove ownership, so start a new secure conversation.
   useEffect(() => {
-    if (!conversationId) return;
-
-    const checkConversation = async () => {
-      try {
-        const res = await fetch(`/api/chats?conversationId=${conversationId}`);
-        const data = await res.json();
-
-        if (
-          Array.isArray(data) &&
-          data.length === 0 &&
-          messages.length > 1
-        ) {
-          localStorage.removeItem("conversation_id");
-          localStorage.removeItem("vb_messages");
-          localStorage.removeItem("vb_user_name");
-          localStorage.removeItem("vb_popup_completed");
-          localStorage.removeItem("lastAdminReply");
-
-          const newId =
-            "vb_" +
-            Math.random().toString(36).substring(2, 12);
-
-          localStorage.setItem("conversation_id", newId);
-          setConversationId(newId);
-          setMessages([]);
-          setUserName("");
-          setTempName("");
-          setHumanRequested(false);
-          setShowNamePopup(true);
-        }
-      } catch (err) {
-        console.log(err);
+    if (!chatOpen || !userName) return;
+    let cancelled = false;
+    setVisitorReady(false);
+    setVisitorError(false);
+    if (!visitorPromiseRef.current) {
+      visitorPromiseRef.current = fetch("/api/visitor", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: "{}"
+      }).then(async response => {
+        if (!response.ok) throw new Error("Secure chat unavailable");
+        return response.json();
+      });
+    }
+    visitorPromiseRef.current.then(session => {
+      if (cancelled) return;
+      visitorPromiseRef.current = null;
+      const previous = localStorage.getItem("conversation_id");
+      if (previous && previous !== session.conversationId) {
+        // Preserve the old local copy; old server records are not deleted.
+        const oldMessages = localStorage.getItem("vb_messages");
+        if (oldMessages) localStorage.setItem("vb_previous_messages", oldMessages);
+        localStorage.removeItem("lastAdminReply");
+        setLastAdminReply("");
+        setMessages([{
+          role: "bot",
+          text: `Hello ${userName}! A new secure conversation has started. How can I help?`,
+          time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+        }]);
       }
-    };
+      localStorage.setItem("conversation_id", session.conversationId);
+      setConversationId(session.conversationId);
+      setHumanRequested(!!session.humanRequested);
+      setVisitorReady(true);
+    }).catch(() => {
+      if (!cancelled) {
+        visitorPromiseRef.current = null;
+        setVisitorError(true);
+      }
+    });
+    return () => { cancelled = true; };
+  }, [chatOpen, userName, visitorRetry]);
 
-    checkConversation();
-  }, [conversationId, messages.length]);
+  const reconnectVisitor = () => {
+    visitorPromiseRef.current = null;
+    setVisitorReady(false);
+    setVisitorRetry(n => n + 1);
+  };
 
-  // CHECK ADMIN REPLIES
+  // Only the holder of the signed visitor cookie can read this reply.
   useEffect(() => {
-    if (!conversationId) return;
-
-    const interval = setInterval(async () => {
+    if (!chatOpen || !visitorReady || !conversationId) return;
+    let stopped = false;
+    const poll = async () => {
       try {
-        const res = await fetch(
-          `/api/getReply?conversationId=${conversationId}`
-        );
-        const data = await res.json();
-
-        if (data.message && data.message !== lastAdminReply) {
+        const response = await fetch("/api/getReply");
+        if (response.status === 401 && !stopped) {
+          reconnectVisitor();
+          return;
+        }
+        if (!response.ok) return;
+        const data = await response.json();
+        if (!stopped && data.message && data.message !== lastAdminReply) {
           setLastAdminReply(data.message);
           localStorage.setItem("lastAdminReply", data.message);
-
-          setMessages((prev) => [
-            ...prev,
-            {
-              role: "human",
-              text: data.message,
-              time: new Date().toLocaleTimeString([], {
-                hour: "2-digit",
-                minute: "2-digit"
-              })
-            }
-          ]);
+          setMessages(prev => [...prev, {
+            role: "human", text: data.message,
+            time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+          }]);
         }
-      } catch (err) {
-        console.log(err);
-      }
-    }, 2000);
-
-    return () => clearInterval(interval);
-  }, [conversationId, lastAdminReply]);
-
-  // SEND MESSAGE
-  const sendMessage = async () => {
-    if (!input.trim() || loading) return;
-
-    const userMsg = {
-      role: "user",
-      text: input,
-      time: new Date().toLocaleTimeString([], {
-        hour: "2-digit",
-        minute: "2-digit"
-      })
+      } catch { /* Retry on the next poll. */ }
     };
+    const interval = setInterval(poll, 2000);
+    return () => { stopped = true; clearInterval(interval); };
+  }, [chatOpen, visitorReady, conversationId, lastAdminReply]);
 
-    setMessages((prev) => [...prev, userMsg]);
-
-    const current = input;
+  const sendMessage = async () => {
+    if (!input.trim() || loading || !visitorReady) return;
+    const current = input.trim();
+    const time = () => new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    setMessages(prev => [...prev, { role: "user", text: current, time: time() }]);
     setInput("");
-
-    if (humanRequested) {
-      await fetch("/api/chat", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json"
-        },
-        body: JSON.stringify({
-          message: current,
-          userName,
-          conversationId
-        })
-      });
-
-      return;
-    }
-
     setLoading(true);
-
     try {
-      const res = await fetch("/api/chat", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json"
-        },
-        body: JSON.stringify({
-          message: current,
-          userName,
-          conversationId
-        })
+      const response = await fetch("/api/chat", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: current, userName, conversationId })
       });
-
-      const data = await res.json();
-
-      await new Promise((resolve) =>
-        setTimeout(resolve, 250)
-      );
-
-      setMessages((prev) => [
-        ...prev,
-        {
-          role: "bot",
-          text: data.reply || "No response.",
-          time: new Date().toLocaleTimeString([], {
-            hour: "2-digit",
-            minute: "2-digit"
-          })
-        }
-      ]);
+      if (response.status === 401) reconnectVisitor();
+      if (!response.ok) throw new Error("Message failed");
+      const data = await response.json();
+      if (data.humanRequested) {
+        setHumanRequested(true);
+      } else if (data.reply) {
+        setMessages(prev => [...prev, { role: "bot", text: data.reply, time: time() }]);
+      }
     } catch {
-      setMessages((prev) => [
-        ...prev,
-        {
-          role: "bot",
-          text: "Error contacting AI.",
-          time: new Date().toLocaleTimeString([], {
-            hour: "2-digit",
-            minute: "2-digit"
-          })
-        }
-      ]);
-    }
-
-    setLoading(false);
+      setMessages(prev => [...prev, {
+        role: "bot", text: "Could not confirm your message was sent. Please try again.", time: time()
+      }]);
+    } finally { setLoading(false); }
   };
 
   const handleKeyDown = (e) => {
@@ -890,7 +840,7 @@ export default function App() {
       {/* CHAT BUTTON */}
       <button
         onClick={() => setChatOpen(!chatOpen)}
-        className="fixed bottom-54 right-4 z-50 w-16 h-16 rounded-full bg-slate-900 border border-emerald-400/60 shadow-[0_0_25px_rgba(16,185,129,0.35)] flex items-center justify-center hover:scale-110 transition duration-300 overflow-hidden"
+        className="fixed bottom-5 sm:bottom-6 right-4 z-50 w-16 h-16 rounded-full bg-slate-900 border border-emerald-400/60 shadow-[0_0_25px_rgba(16,185,129,0.35)] flex items-center justify-center hover:scale-110 transition duration-300 overflow-hidden"
       >
         <img
           src="/chatbot-logo.png"
@@ -901,7 +851,7 @@ export default function App() {
 
       {/* CHAT POPUP */}
       {chatOpen && (
-        <div className="fixed bottom-12 right-2 left-2 sm:bottom-24 sm:right-6 sm:left-auto w-auto sm:w-[430px] max-w-[95vw] h-[620px] sm:h-[700px] bg-[#060816]/95 backdrop-blur-xl border border-white/10 rounded-[32px] shadow-[0_0_40px_rgba(0,0,0,0.8)] z-50 overflow-hidden flex flex-col animate-[popup_0.25s_ease]">
+        <div className="fixed bottom-24 right-2 left-2 sm:bottom-24 sm:right-6 sm:left-auto w-auto sm:w-[430px] max-w-[95vw] h-[620px] sm:h-[700px] max-h-[calc(100dvh-7rem)] bg-[#060816]/95 backdrop-blur-xl border border-white/10 rounded-[32px] shadow-[0_0_40px_rgba(0,0,0,0.8)] z-50 overflow-hidden flex flex-col animate-[popup_0.25s_ease]">
           {showNamePopup ? (
             <div className="flex-1 flex flex-col justify-center p-6 pt-2 gap-4 relative">
               <button
@@ -957,12 +907,10 @@ export default function App() {
 
                   localStorage.setItem("vb_user_name", cleaned);
 
-                  const newId =
-                    "vb_" +
-                    Math.random().toString(36).substring(2, 12);
-
-                  localStorage.setItem("conversation_id", newId);
-                  setConversationId(newId);
+                  localStorage.removeItem("conversation_id");
+                  visitorPromiseRef.current = null;
+                  setVisitorReady(false);
+                  setConversationId("");
 
                   setUserName(cleaned);
                   setShowNamePopup(false);
@@ -1016,7 +964,7 @@ export default function App() {
 
               <div
                 ref={chatRef}
-                className="flex-1 overflow-y-auto px-4 py-5 space-y-6 custom-scrollbar"
+                className="flex-1 min-h-0 overflow-y-auto px-4 py-5 space-y-6 custom-scrollbar"
               >
                 <div className="flex items-center gap-3 text-slate-500 text-sm">
                   <div className="flex-1 h-[1px] bg-white/10"></div>
@@ -1122,6 +1070,11 @@ export default function App() {
               </div>
 
               <div className="p-4 border-t border-white/10 bg-white/[0.02]">
+                {visitorError && (
+                  <button type="button" onClick={reconnectVisitor} className="mb-3 text-sm text-emerald-300">
+                    Secure chat unavailable. Retry
+                  </button>
+                )}
                 <div className="flex items-center gap-3">
                   <input
                     ref={inputRef}
@@ -1133,7 +1086,7 @@ export default function App() {
                   />
 
                   <button
-                    disabled={loading}
+                    disabled={loading || !visitorReady}
                     onClick={sendMessage}
                     className={`w-14 h-14 rounded-full text-black font-bold text-xl flex items-center justify-center transition ${
                       loading
@@ -1148,36 +1101,27 @@ export default function App() {
                 <div className="flex items-center justify-between mt-3">
                   <button
                     onClick={async () => {
-                      if (humanRequested) return;
-
-                      setHumanRequested(true);
-
-                      await fetch("/api/handoff", {
-                        method: "POST",
-                        headers: {
-                          "Content-Type": "application/json"
-                        },
-                        body: JSON.stringify({
-                          messages,
-                          userName,
-                          conversationId
-                        })
-                      });
-
-                      setMessages((prev) => [
-                        ...prev,
-                        {
-                          role: "bot",
-                          text:
-                            "A human support member has been notified.",
-                          time: new Date().toLocaleTimeString([], {
-                            hour: "2-digit",
-                            minute: "2-digit"
-                          })
-                        }
-                      ]);
+                      if (humanRequested || !visitorReady) return;
+                      try {
+                        const response = await fetch("/api/handoff", {
+                          method: "POST", headers: { "Content-Type": "application/json" },
+                          body: JSON.stringify({ userName, conversationId })
+                        });
+                        if (response.status === 401) reconnectVisitor();
+                        if (!response.ok) throw new Error("Handoff failed");
+                        setHumanRequested(true);
+                        setMessages(prev => [...prev, {
+                          role: "bot", text: "A human support member has been notified.",
+                          time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+                        }]);
+                      } catch {
+                        setMessages(prev => [...prev, {
+                          role: "bot", text: "Could not request human support. Please try again.",
+                          time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+                        }]);
+                      }
                     }}
-                    disabled={humanRequested}
+                    disabled={humanRequested || !visitorReady}
                     className={`text-sm transition ${
                       humanRequested
                         ? "text-gray-500"

@@ -1,46 +1,20 @@
+import { method, requireVisitor, textField, validConversationId } from "../lib/security.mjs";
+import { chatsRequest } from "../lib/db.mjs";
+
 export default async function handler(req, res) {
-
-  try {
-
-    const {
-      userName,
-      conversationId
-    } = req.body;
-
-    await fetch(
-      `${process.env.SUPABASE_URL}/rest/v1/chats`,
-      {
-        method: "POST",
-        headers: {
-          apikey:
-            process.env.SUPABASE_ANON_KEY,
-          Authorization:
-            `Bearer ${process.env.SUPABASE_ANON_KEY}`,
-          "Content-Type":
-            "application/json",
-        },
-        body: JSON.stringify({
-          conversation_id:
-            conversationId,
-          user_name:
-            userName,
-          sender: "system",
-          message:
-            "HUMAN SUPPORT REQUEST"
-        }),
-      }
-    );
-
-    return res.status(200).json({
-      success: true
-    });
-
-  } catch (error) {
-
-    return res.status(500).json({
-      error: error.message
-    });
-
+  if (!method(req, res, "POST")) return;
+  const { conversationId, userName } = req.body || {};
+  if (!validConversationId(conversationId) || !textField(userName, 80)) {
+    return res.status(400).json({ error: "Invalid request" });
   }
-
+  if (!requireVisitor(req, res, conversationId)) return;
+  try {
+    await chatsRequest({ method: "POST", body: {
+      conversation_id: conversationId, user_name: userName.trim(),
+      sender: "system", message: "HUMAN SUPPORT REQUEST"
+    } });
+    return res.status(200).json({ success: true });
+  } catch {
+    return res.status(503).json({ error: "Could not request support" });
+  }
 }

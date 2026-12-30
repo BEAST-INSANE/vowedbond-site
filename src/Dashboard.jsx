@@ -213,6 +213,7 @@ export default function Dashboard() {
   const [rows, setRows] = useState([]);
 
   const [authorized, setAuthorized] = useState(false);
+  const [authChecking, setAuthChecking] = useState(true);
   const [password, setPassword] = useState("");
 
   const [selectedUser, setSelectedUser] = useState(null);
@@ -316,25 +317,61 @@ export default function Dashboard() {
     localStorage.setItem("vowedBondDashboardSettings", JSON.stringify(settings));
   }, [settings]);
 
-  // LOGIN
+  // Restore only a server-verified, HttpOnly session.
+  useEffect(() => {
+    let active = true;
+    fetch("/api/session", { cache: "no-store" })
+      .then(response => { if (active) setAuthorized(response.ok); })
+      .catch(() => {})
+      .finally(() => { if (active) setAuthChecking(false); });
+    return () => { active = false; };
+  }, []);
+
+  const forgetSession = () => {
+    setAuthorized(false);
+    setRows([]);
+    setSelectedUser(null);
+    setSummaryData(null);
+    setPassword("");
+    setReplyText("");
+    selectedUserRef.current = null;
+    demoOriginalRowsRef.current = null;
+    demoModeRef.current = false;
+    setDemoMode(false);
+    clearDemoTimers();
+  };
+
+  const adminRequest = async (url, options) => {
+    const response = await fetch(url, options);
+    if (response.status === 401) forgetSession();
+    if (!response.ok) throw new Error("Dashboard request failed");
+    return response;
+  };
+
   const login = async () => {
-    const res = await fetch("/api/login", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json"
-      },
-      body: JSON.stringify({
-        password
-      })
-    });
+    try {
+      const response = await fetch("/api/login", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ password })
+      });
+      if (response.ok) {
+        setPassword("");
+        setAuthorized(true);
+      } else if (response.status === 401) {
+        alert("Wrong password");
+      } else if (response.status === 429) {
+        alert("Too many attempts. Please try again later.");
+      } else {
+        alert("Dashboard setup is incomplete or unavailable.");
+      }
+    } catch { alert("Could not sign in. Please try again."); }
+  };
 
-    const data = await res.json();
-
-    if (data.success) {
-      setAuthorized(true);
-    } else {
-      alert("Wrong password");
-    }
+  const logout = async () => {
+    try {
+      await adminRequest("/api/logout", { method: "POST" });
+      forgetSession();
+    } catch { alert("Could not sign out. Please try again."); }
   };
 
   // LOAD CHATS
@@ -346,7 +383,7 @@ export default function Dashboard() {
     const loadChats = async () => {
       if (demoModeRef.current) return;
       try {
-        const res = await fetch("/api/chats");
+        const res = await adminRequest("/api/chats");
         const data = await res.json();
 
         if (!mounted) return;
@@ -1040,6 +1077,10 @@ const totalUnread = useMemo(() => {
   }, []);
 
   // LOGIN PAGE
+  if (authChecking) {
+    return <div className="min-h-screen bg-[#030712] text-slate-300 flex items-center justify-center">Checking session…</div>;
+  }
+
   if (!authorized) {
     return (
       <div className="min-h-screen bg-gradient-to-br from-[#030712] via-[#07111f] to-[#0b1220] flex items-center justify-center p-6 text-white">
@@ -1323,6 +1364,13 @@ const totalUnread = useMemo(() => {
 
             <div className="flex items-center gap-3 justify-between sm:justify-end">
               <div className="flex items-center gap-2 sm:gap-3 flex-wrap justify-end">
+                <button
+                  type="button"
+                  onClick={logout}
+                  className="px-3 py-2 rounded-2xl border border-white/10 text-sm text-slate-300 hover:text-white"
+                >
+                  Sign out
+                </button>
                 <button
                   type="button"
                   onClick={startDemo}
@@ -1901,7 +1949,8 @@ const totalUnread = useMemo(() => {
 
                               if (!confirmed) return;
 
-                              await fetch("/api/deleteChat", {
+                              try {
+                                await adminRequest("/api/deleteChat", {
                                 method: "POST",
                                 headers: {
                                   "Content-Type": "application/json"
@@ -1909,7 +1958,11 @@ const totalUnread = useMemo(() => {
                                 body: JSON.stringify({
                                   conversation_id: selectedUser
                                 })
-                              });
+                                });
+                              } catch {
+                                alert("Could not delete the conversation.");
+                                return;
+                              }
 
                               setRows((prev) =>
                                 prev.filter(
@@ -2007,7 +2060,8 @@ const totalUnread = useMemo(() => {
                             e.preventDefault();
                             if (!replyText.trim()) return;
 
-                            await fetch("/api/reply", {
+                            try {
+                              await adminRequest("/api/reply", {
                               method: "POST",
                               headers: {
                                 "Content-Type": "application/json"
@@ -2016,9 +2070,9 @@ const totalUnread = useMemo(() => {
                                 conversation_id: selectedUser,
                                 reply: replyText
                               })
-                            });
-
-                            setReplyText("");
+                              });
+                              setReplyText("");
+                            } catch { alert("Could not send the reply."); }
                           }}
                           className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 sm:gap-3 w-full min-w-0"
                         >

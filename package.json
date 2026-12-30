@@ -4,7 +4,8 @@
   "version": "0.0.0",
   "scripts": {
     "dev": "vite",
-    "build": "vite build"
+    "build": "vite build",
+    "test:security": "node --test tests/security.test.mjs"
   },
   "dependencies": {
     "react-router-dom": "^6.28.0",
