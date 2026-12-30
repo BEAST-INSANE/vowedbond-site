@@ -34,6 +34,17 @@ const FAQ_ITEMS = [
 ];
 
 export default function App() {
+  const [portraitShowcase, setPortraitShowcase] = useState(
+    () => window.matchMedia("(max-width: 640px)").matches
+  );
+  useEffect(() => {
+    const media = window.matchMedia("(max-width: 640px)");
+    const update = () => setPortraitShowcase(media.matches);
+    update();
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, []);
+
   const [chatOpen, setChatOpen] = useState(false);
 
   const [userName, setUserName] = useState(
@@ -435,20 +446,22 @@ export default function App() {
               </div>
 
               <div className="p-2 md:p-4">
-  <video
-  autoPlay
-  muted
-  loop
-  playsInline
-  poster="/chatbot-demo-poster.jpg"
-  className="w-full rounded-[1rem] md:rounded-[1.5rem]"
->
-  <source
-    src="/chatbot-demo.mp4"
-    type="video/mp4"
-  />
-</video>
-</div>
+                <video
+                  key={portraitShowcase ? "portrait" : "landscape"}
+                  autoPlay
+                  muted
+                  loop
+                  playsInline
+                  controls
+                  preload="metadata"
+                  aria-label="Bella Italia chatbot showcase"
+                  poster={portraitShowcase ? "/chatbot-demo-poster.jpg" : "/chatbot-demo-desktop-poster.jpg"}
+                  className={`block w-full object-contain bg-[#050816] rounded-[1rem] md:rounded-[1.5rem] ${portraitShowcase ? "aspect-[540/1091] max-h-[70vh]" : "aspect-video max-h-[42rem]"}`}
+                >
+                  <source src={portraitShowcase ? "/chatbot-demo.mp4" : "/chatbot-demo-desktop.mp4"} type="video/mp4" />
+                  <a href={portraitShowcase ? "/chatbot-demo.mp4" : "/chatbot-demo-desktop.mp4"}>Watch the chatbot showcase</a>
+                </video>
+              </div>
           </div>
           </div>
         </section>

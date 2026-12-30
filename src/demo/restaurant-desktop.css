@@ -1,0 +1,70 @@
+.bella-desktop, .bella-desktop * { box-sizing: border-box; }
+.bella-desktop {
+  width: 100vw; height: 100vh; overflow: hidden; background: #f8f7f4;
+  color: #161616; font-family: Arial, Helvetica, sans-serif;
+}
+.bella-header {
+  height: 78px; padding: 0 6.2%; display: flex; align-items: center;
+  justify-content: space-between; background: #fff; position: relative; z-index: 2;
+  border-bottom: 1px solid #eeeae5;
+}
+.bella-brand { font: 26px/.84 Georgia, 'Times New Roman', serif; letter-spacing: -1px; }
+.bella-nav { display: flex; align-items: center; gap: 38px; font-size: 15px; font-weight: 500; }
+.bella-hero { position: relative; height: calc(100% - 78px); overflow: hidden; background: #f8f7f4; }
+.bella-hero-photo {
+  position: absolute; inset: 0; pointer-events: none;
+  background-image: linear-gradient(90deg, #f8f7f4 0%, #f8f7f4 34%, rgba(248,247,244,.94) 43%, rgba(248,247,244,.38) 60%, rgba(248,247,244,.02) 100%), url('/restaurant-hero-desktop.jpg');
+  background-size: 100% 100%, auto 142%; background-position: center, right 55%;
+  background-repeat: no-repeat;
+}
+.bella-copy { position: absolute; top: 21%; left: 6.2%; width: 54%; }
+.bella-kicker {
+  margin: 0 0 22px; color: #b91520; text-transform: uppercase;
+  font-size: 13px; letter-spacing: .24em; font-weight: 700;
+}
+.bella-copy h1 { margin: 0; font-size: clamp(44px, 5.15vw, 100px); line-height: 1.04; letter-spacing: -.055em; font-weight: 600; }
+.bella-description { margin: 25px 0 27px; max-width: 490px; font-size: clamp(17px, 1.55vw, 30px); line-height: 1.55; color: #45413e; }
+.bella-reserve, .bella-chat-launch {
+  display: inline-flex; align-items: center; justify-content: center;
+  border-radius: 999px; font-weight: 700;
+}
+.bella-reserve { background: #c51622; color: white; padding: 15px 25px; font-size: 16px; box-shadow: 0 5px 14px #b9152026; }
+.bella-chat-launch {
+  position: absolute; right: 30px; bottom: 28px; padding: 15px 22px;
+  color: white; background: #10b981; font-size: 16px; box-shadow: 0 8px 22px #085a4140;
+}
+.bella-chat {
+  position: absolute; right: 30px; bottom: 28px; width: 360px; max-width: 45%;
+  border-radius: 20px; background: white; overflow: hidden;
+  box-shadow: 0 16px 48px rgba(25,35,30,.25), 0 1px 4px rgba(0,0,0,.12);
+}
+.bella-chat-header {
+  background: #10b981; color: white; padding: 16px; display: flex;
+  align-items: center; justify-content: space-between; font-size: 17px; font-weight: 700;
+}
+.bella-chat-header i {
+  display: inline-block; width: 10px; height: 10px; margin-right: 5px;
+  background: #b5f7d2; border-radius: 50%; vertical-align: 1px;
+}
+.bella-chat-header b { font-size: 23px; font-weight: 400; line-height: 1; }
+.bella-messages { padding: 16px; background: #f8fafc; min-height: 240px; display: flex; flex-direction: column; align-items: flex-start; gap: 12px; }
+.bella-bubble { padding: 10px 14px; border-radius: 16px; font-size: 15px; line-height: 1.4; max-width: 250px; color: #17201c; }
+.bella-assistant { background: #dcfce7; }
+.bella-user { align-self: flex-end; background: #e5e7eb; max-width: 220px; }
+.bella-typing-text { color: #667085; }
+.bella-dots { display: flex; gap: 5px; font-size: 11px; color: #10b981; }
+.bella-input {
+  border-top: 1px solid #e5e7eb; padding: 12px; display: flex; align-items: center; gap: 8px; background: white;
+}
+.bella-input span { flex: 1; color: #737b88; border: 1px solid #d1d5db; border-radius: 12px; padding: 12px; font-size: 14px; }
+.bella-input b { padding: 12px 16px; background: #10b981; color: white; border-radius: 12px; }
+@media (min-width: 1600px) {
+  .bella-header { height: 100px; }
+  .bella-hero { height: calc(100% - 100px); }
+  .bella-brand { font-size: 34px; } .bella-nav { font-size: 20px; }
+  .bella-chat { width: 450px; right: 42px; bottom: 40px; }
+  .bella-chat-launch { right: 42px; bottom: 40px; }
+  .bella-messages { min-height: 300px; }
+  .bella-bubble { font-size: 18px; max-width: 315px; }
+  .bella-user { max-width: 275px; }
+}
