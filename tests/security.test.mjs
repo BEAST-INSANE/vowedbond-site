@@ -145,3 +145,12 @@ test("signed tokens reject tampering, expiry and wrong kind", () => {
   setSession({ setHeader: (k, v) => { headers[k] = v; } }, "admin", admin);
   assert.match(headers["Set-Cookie"], /^__Host-vb_admin=.*; Secure$/);
 });
+
+test("visitor chat remains available when only the admin password is unconfigured", async () => {
+  delete process.env.DASHBOARD_PASSWORD;
+  const v = await invoke(visitor, { method: "POST" });
+  assert.equal(v.code, 200);
+  assert.equal((await invoke(getReply, { cookie: cookie(v) })).code, 200);
+  assert.equal((await invoke(login, { method: "POST", body: { password: "anything" } })).code, 503);
+  assert.equal((await invoke(chats)).code, 401);
+});

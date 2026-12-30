@@ -1,9 +1,9 @@
-import { configured, logSetupIncomplete, makeSession, method, rateBucket, readSession, setSession } from "../lib/security.mjs";
+import { sessionConfigured, logSetupIncomplete, makeSession, method, rateBucket, readSession, setSession } from "../lib/security.mjs";
 import { allowRate, chatsRequest, dbConfigured } from "../lib/db.mjs";
 
 export default async function handler(req, res) {
   if (!method(req, res, "POST")) return;
-  if (!configured() || !dbConfigured()) {
+  if (!sessionConfigured() || !dbConfigured()) {
     logSetupIncomplete();
     return res.status(503).json({ error: "Chat setup is incomplete" });
   }
