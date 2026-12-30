@@ -1,9 +1,12 @@
-import { configured, makeSession, method, passwordMatches, rateBucket, setSession } from "../lib/security.mjs";
+import { configured, logSetupIncomplete, makeSession, method, passwordMatches, rateBucket, setSession } from "../lib/security.mjs";
 import { allowRate, dbConfigured } from "../lib/db.mjs";
 
 export default async function handler(req, res) {
   if (!method(req, res, "POST")) return;
-  if (!configured() || !dbConfigured()) return res.status(503).json({ error: "Dashboard setup is incomplete" });
+  if (!configured() || !dbConfigured()) {
+    logSetupIncomplete();
+    return res.status(503).json({ error: "Dashboard setup is incomplete" });
+  }
   try {
     if (!(await allowRate(rateBucket(req, "login"), 10, 900))) {
       res.setHeader("Retry-After", "900");
