@@ -360,7 +360,7 @@ export default function App() {
 
       <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* NAVBAR */}
-      <nav className="flex items-center justify-between py-4 overflow-visible">
+      <nav className="flex items-center justify-between py-2 sm:py-4 overflow-visible">
           <button
             onClick={() => scrollToSection("top")}
             className="flex items-center gap-3 text-left"
@@ -374,43 +374,41 @@ export default function App() {
 
           <button
             onClick={() => scrollToSection("contact")}
-            className="px-5 py-2.5 rounded-full bg-emerald-500 hover:bg-emerald-400 text-black font-semibold transition"
+            className="px-4 py-2 sm:px-5 sm:py-2.5 rounded-full bg-emerald-500 hover:bg-emerald-400 text-black text-sm sm:text-base font-semibold transition"
           >
             Contact Us
           </button>
         </nav>
 
         {/* HERO */}
-        <section id="top" className="pt-12 md:pt-16 pb-8 md:pb-12 text-center">
-          <p className="text-emerald-400/90 uppercase tracking-[0.25em] text-[15px] md:text-xs font-semibold">
+        <section id="top" className="pt-8 sm:pt-12 md:pt-16 pb-6 sm:pb-8 md:pb-12 text-left sm:text-center">
+          <p className="text-emerald-400/90 uppercase tracking-[0.25em] text-[11px] sm:text-[15px] md:text-xs font-semibold">
             AI Support Automation
           </p>
 
-          <h1 className="display-font mt-6 text-3xl md:text-7xl lg:text-8xl font-bold leading-[1.02] tracking-tight">
-  Support <span className="text-emerald-400">Customers</span> 24/7
-  <br />
-  Without Hiring
-  <br />
-  More Staff
-</h1>
+          <h1 className="display-font mt-4 sm:mt-6 text-[clamp(2rem,8.7vw,3.25rem)] sm:text-3xl md:text-7xl lg:text-8xl font-bold leading-[1.06] sm:leading-[1.02] tracking-tight">
+            Support <span className="text-emerald-400">Customers</span> 24/7{" "}
+            <br className="hidden sm:block" />Without Hiring{" "}
+            <br className="hidden sm:block" />More Staff
+          </h1>
 
-          <p className="mt-8 max-w-4xl mx-auto text-base md:text-2xl text-slate-300 leading-relaxed">
+          <p className="mt-4 sm:mt-8 max-w-4xl mx-auto text-[15px] sm:text-base md:text-2xl text-slate-300 leading-relaxed">
             Custom <span className="text-emerald-400">AI assistants</span> trained on
             your business to answer questions and manage conversations from one simple
             <span className="text-emerald-400"> dashboard</span>.
           </p>
 
-          <div className="mt-10 flex flex-col sm:flex-row gap-4 justify-center">
+          <div className="mt-6 sm:mt-10 flex flex-col sm:flex-row gap-2.5 sm:gap-4 justify-center">
             <button
               onClick={() => scrollToSection("dashboard")}
-              className="px-7 py-3.5 rounded-full bg-emerald-500 hover:bg-emerald-400 text-black font-semibold transition"
+              className="px-7 py-3.5 rounded-2xl sm:rounded-full bg-emerald-500 hover:bg-emerald-400 text-black font-semibold transition"
             >
               See Dashboard
             </button>
 
             <button
               onClick={() => scrollToSection("builder")}
-              className="px-7 py-3.5 rounded-full border border-white/15 hover:border-white/35 text-white font-semibold transition bg-white/[0.02]"
+              className="px-7 py-3.5 rounded-2xl sm:rounded-full border border-white/15 hover:border-white/35 text-white font-semibold transition bg-white/[0.02]"
             >
               Build Your Own AI Assistant
             </button>
@@ -418,34 +416,36 @@ export default function App() {
 
           {/* HERO LOOP PREVIEW */}
 
-<div className="mt-24 md:mt-28 text-center">
+<div className="mt-10 sm:mt-24 md:mt-28 text-left sm:text-center">
 
-<p className="text-emerald-400 uppercase tracking-[0.20em] text-[17px] md:text-xs font-semibold mb-4">
+<p className="text-emerald-400 uppercase tracking-[0.20em] text-[11px] sm:text-[17px] md:text-xs font-semibold mb-4">
   Chatbot Demo
 </p>
   </div>
 
-<h2 className="display-font mt-6 text-3xl md:text-6xl font-bold leading-tight">
-  See How An
-  <br />
-  <span className="text-emerald-400">AI Assistant</span>
-  <br />
-  Helps Your Customers
-</h2>
+<h2 className="display-font mt-3 sm:mt-6 text-[1.8rem] sm:text-3xl md:text-6xl font-bold leading-tight">
+            See How An{" "}<br className="hidden sm:block" />
+            <span className="text-emerald-400">AI Assistant</span>{" "}
+            <br className="hidden sm:block" />Helps Your Customers
+          </h2>
 
 <p className="mt-4 text-slate-300 text-base md:text-xl max-w-3xl mx-auto leading-relaxed">
   Watch a customer interact with an AI assistant on a business website.
 </p>
-          <div className="mt-16 mx-auto max-w-6xl rounded-[2rem] border border-white/10 bg-white/[0.03] p-3 md:p-4 shadow-2xl">
-            <div className="overflow-hidden rounded-[1.5rem] border border-white/10 bg-[#050816]">
-              <div className="flex items-center gap-2 px-4 py-3 border-b border-white/10 bg-white/[0.03]">
-                <span className="w-3 h-3 rounded-full bg-red-400/80"></span>
-                <span className="w-3 h-3 rounded-full bg-yellow-400/80"></span>
-                <span className="w-3 h-3 rounded-full bg-green-400/80"></span>
-                <div className="ml-4 h-3 w-40 rounded-full bg-white/10"></div>
-              </div>
+          <div className={portraitShowcase
+            ? "mt-8 -mx-4 sm:-mx-6 border-y border-white/10 bg-[#050816]"
+            : "mt-16 mx-auto max-w-6xl rounded-[2rem] border border-white/10 bg-white/[0.03] p-3 md:p-4 shadow-2xl"}>
+            <div className={portraitShowcase ? "overflow-hidden" : "overflow-hidden rounded-[1.5rem] border border-white/10 bg-[#050816]"}>
+              {!portraitShowcase && (
+                <div className="flex items-center gap-2 px-4 py-3 border-b border-white/10 bg-white/[0.03]">
+                  <span className="w-3 h-3 rounded-full bg-red-400/80"></span>
+                  <span className="w-3 h-3 rounded-full bg-yellow-400/80"></span>
+                  <span className="w-3 h-3 rounded-full bg-green-400/80"></span>
+                  <div className="ml-4 h-3 w-40 rounded-full bg-white/10"></div>
+                </div>
+              )}
 
-              <div className="p-2 md:p-4">
+              <div className={portraitShowcase ? "" : "p-2 md:p-4"}>
                 <video
                   key={portraitShowcase ? "portrait" : "landscape"}
                   autoPlay
@@ -455,7 +455,11 @@ export default function App() {
                   preload="metadata"
                   aria-label="Bella Italia chatbot showcase"
                   poster={portraitShowcase ? "/chatbot-demo-poster.jpg" : "/chatbot-demo-desktop-poster.jpg"}
-                  className={`block w-full object-contain bg-[#050816] rounded-[1rem] md:rounded-[1.5rem] ${portraitShowcase ? "aspect-[540/1091] max-h-[70vh]" : "aspect-video max-h-[42rem]"}`}
+                  width={portraitShowcase ? 1080 : 1920}
+                  height={portraitShowcase ? 2182 : 1080}
+                  className={portraitShowcase
+                    ? "block w-full h-auto"
+                    : "block w-full object-contain bg-[#050816] rounded-[1rem] md:rounded-[1.5rem] aspect-video max-h-[42rem]"}
                 >
                   <source src={portraitShowcase ? "/chatbot-demo.mp4" : "/chatbot-demo-desktop.mp4"} type="video/mp4" />
                   <a href={portraitShowcase ? "/chatbot-demo.mp4" : "/chatbot-demo-desktop.mp4"}>Watch the chatbot showcase</a>
