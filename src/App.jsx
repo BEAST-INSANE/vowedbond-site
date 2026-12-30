@@ -452,7 +452,6 @@ export default function App() {
                   muted
                   loop
                   playsInline
-                  controls
                   preload="metadata"
                   aria-label="Bella Italia chatbot showcase"
                   poster={portraitShowcase ? "/chatbot-demo-poster.jpg" : "/chatbot-demo-desktop-poster.jpg"}
