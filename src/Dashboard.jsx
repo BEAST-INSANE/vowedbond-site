@@ -1,5 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import KnowledgePanel from "./KnowledgePanel.jsx";
+import { chatDisplayText, isLeadEvent, latestLeadContact } from "../lib/lead-events.mjs";
+import { getConversationStatus, hasHumanSupportRequest } from "../lib/conversation-state.mjs";
 
 const NAV_ITEMS = [
   { id: "dashboard", label: "Dashboard", icon: "🏠" },
@@ -43,6 +45,7 @@ const CONVERSATION_FILTERS = [
 
 const LEAD_FILTERS = [
   { id: "all", label: "All Leads" },
+  { id: "contact", label: "Contact shared" },
   { id: "high", label: "High Interest" },
   { id: "medium", label: "Medium Interest" },
   { id: "low", label: "Low Interest" }
@@ -118,37 +121,9 @@ function formatTime(dateValue) {
   }
 }
 
-function hasHumanSupportRequest(messages) {
-  return messages.some((msg) => msg.message === "HUMAN SUPPORT REQUEST");
-}
-
-function getConversationStatus(messages) {
-  if (!messages || messages.length === 0) return "Active";
-
-  const latest = messages[messages.length - 1];
-  const humanRequested = hasHumanSupportRequest(messages);
-
-  if (humanRequested && (latest?.sender === "admin" || latest?.sender === "human")) {
-    return "Resolved By Human";
-  }
-
-  if (humanRequested) {
-    return "Needs Human";
-  }
-
-  if (latest?.sender === "user") {
-    return "AI Active";
-  }
-
-  if (latest?.sender === "admin" || latest?.sender === "human") {
-    return "Human Active";
-  }
-
-  return "Resolved By AI";
-}
-
 function getLeadInterest(messages) {
   const text = messages
+    .filter(msg => msg.sender === "user")
     .map((msg) => msg.message || "")
     .join(" ")
     .toLowerCase();
@@ -178,7 +153,7 @@ function getLeadInterest(messages) {
 }
 
 function generateConversationSummary(messages) {
-  const text = messages.map((msg) => msg.message || "").join(" ").toLowerCase();
+  const text = messages.filter(msg => !isLeadEvent(msg)).map((msg) => msg.message || "").join(" ").toLowerCase();
 
   const topics = [];
   if (/book|reserve|reservation|appointment/.test(text)) topics.push("reservations");
@@ -254,6 +229,7 @@ export default function Dashboard() {
   });
 
   const [notificationOpen, setNotificationOpen] = useState(false);
+  const [chatsError, setChatsError] = useState("");
   const [summaryOpen, setSummaryOpen] = useState(false);
   const [summaryAnimating, setSummaryAnimating] = useState(false);
   const [summaryData, setSummaryData] = useState(null);
@@ -369,6 +345,7 @@ export default function Dashboard() {
     setPassword("");
     setReplyText("");
     selectedUserRef.current = null;
+    setChatsError("");
     demoOriginalRowsRef.current = null;
     demoModeRef.current = false;
     setDemoMode(false);
@@ -412,17 +389,20 @@ export default function Dashboard() {
   useEffect(() => {
     if (!authorized) return;
 
-    let mounted = true;
+    let mounted = true, loading = false;
 
     const loadChats = async () => {
-      if (demoModeRef.current) return;
+      if (demoModeRef.current || loading) return;
+      loading = true;
       try {
         const res = await adminRequest("/api/chats");
         const data = await res.json();
 
         if (!mounted) return;
 
+        if (!Array.isArray(data)) throw new Error("Invalid conversations response");
         setRows(data);
+        setChatsError("");
 
         let nextSeen = { ...seenMessagesRef.current };
         let nextUnread = { ...unreadCountsRef.current };
@@ -461,14 +441,14 @@ export default function Dashboard() {
 
         localStorage.setItem("seenMessages", JSON.stringify(nextSeen));
         localStorage.setItem("unreadCounts", JSON.stringify(nextUnread));
-      } catch (err) {
-        console.log(err);
-      }
+      } catch {
+        if (mounted) setChatsError("Couldn’t refresh conversations. Retrying automatically.");
+      } finally { loading = false; }
     };
 
     loadChats();
 
-    const interval = setInterval(loadChats, 2500);
+    const interval = setInterval(loadChats, 5000);
 
     return () => {
       mounted = false;
@@ -533,13 +513,14 @@ export default function Dashboard() {
   const selectedConversationLast =
     conversation[conversation.length - 1]?.created_at;
   const currentSelectedHumanRequest = hasHumanSupportRequest(conversation);
+  const selectedContact = latestLeadContact(conversation);
 const totalUnread = useMemo(() => {
     return Object.values(unreadCounts).reduce((sum, count) => sum + count, 0);
   }, [unreadCounts]);
 
   const humanRequestsCount = useMemo(() => {
     return uniqueChats.filter((chat) =>
-      hasHumanSupportRequest(groupedConversations[chat.conversation_id] || [])
+      getConversationStatus(groupedConversations[chat.conversation_id] || []) === "Needs Human"
     ).length;
   }, [uniqueChats, groupedConversations]);
 
@@ -564,37 +545,27 @@ const totalUnread = useMemo(() => {
 
   const notifications = useMemo(() => {
     const items = [];
-
-    if (humanRequestsCount > 0) {
-      items.push({
-        title: `${humanRequestsCount} human request${humanRequestsCount > 1 ? "s" : ""}`,
-        subtitle: "Need attention in Conversations"
-      });
-    }
-
-    if (totalUnread > 0) {
-      items.push({
-        title: `${totalUnread} unread message${totalUnread > 1 ? "s" : ""}`,
-        subtitle: "Open chats are waiting"
-      });
-    }
-
-    if (pendingTopics > 0) {
-      items.push({
-        title: `${pendingTopics} topics awaiting review`,
-        subtitle: "Knowledge Base has new suggestions"
-      });
-    }
-
-    if (items.length === 0) {
-      items.push({
-        title: "All caught up",
-        subtitle: "No urgent notifications right now"
-      });
-    }
-
+    const waiting = uniqueChats.filter(chat =>
+      getConversationStatus(groupedConversations[chat.conversation_id] || []) === "Needs Human");
+    waiting.slice(0, 8).forEach(chat => items.push({
+      kind: "human", id: chat.conversation_id,
+      title: chat.user_name || "Visitor",
+      subtitle: "Waiting for human support"
+    }));
+    if (waiting.length > 8) items.push({
+      kind: "all-human", title: "View all waiting requests", subtitle: `${waiting.length} conversations need support`
+    });
+    if (totalUnread > 0) items.push({
+      kind: "unread", title: `${totalUnread} unread message${totalUnread > 1 ? "s" : ""}`,
+      subtitle: "Open conversations"
+    });
+    if (pendingTopics > 0) items.push({
+      kind: "knowledge", title: `${pendingTopics} topics awaiting review`,
+      subtitle: "Open Knowledge Base"
+    });
+    if (!items.length) items.push({ kind: "none", title: "All caught up", subtitle: "No urgent notifications right now" });
     return items;
-  }, [humanRequestsCount, totalUnread, pendingTopics]);
+  }, [uniqueChats, groupedConversations, totalUnread, pendingTopics]);
 
   const filteredChats = useMemo(() => {
     return uniqueChats.filter((chat) => {
@@ -626,6 +597,7 @@ const totalUnread = useMemo(() => {
       const interest = getLeadInterest(msgs).label;
 
       if (leadFilter === "all") return true;
+      if (leadFilter === "contact") return !!latestLeadContact(msgs);
       return interest.toLowerCase() === leadFilter;
     });
   }, [uniqueChats, groupedConversations, leadFilter]);
@@ -720,7 +692,7 @@ const totalUnread = useMemo(() => {
       if (!messages.length) return;
 
       const firstMessage = messages[0];
-      const latestMessage = messages[messages.length - 1];
+      const latestMessage = [...messages].reverse().find(msg => !isLeadEvent(msg));
 
       // A conversation is "new" on the timestamp of its first message.
       if (firstMessage?.created_at) {
@@ -735,7 +707,7 @@ const totalUnread = useMemo(() => {
       // Escalation is counted only when the actual support-request
       // message occurred, rather than being back-dated to latest activity.
       const escalationMessage = messages.find(
-        (msg) => msg?.message === "HUMAN SUPPORT REQUEST"
+        (msg) => msg?.sender === "system" && msg.message === "HUMAN SUPPORT REQUEST"
       );
 
       if (escalationMessage?.created_at) {
@@ -783,11 +755,14 @@ const totalUnread = useMemo(() => {
 
     const leadCount = uniqueChats.filter((chat) => {
       const interest = getLeadInterest(groupedConversations[chat.conversation_id] || []).label;
-      return interest === "High" || interest === "Medium";
+      return !!latestLeadContact(groupedConversations[chat.conversation_id] || []) ||
+        interest === "High" || interest === "Medium";
     }).length;
 
+    const everRequestedHuman = uniqueChats.filter(chat =>
+      hasHumanSupportRequest(groupedConversations[chat.conversation_id] || [])).length;
     const handoffRate = uniqueChats.length
-      ? Math.round((humanRequestsCount / uniqueChats.length) * 100)
+      ? Math.round((everRequestedHuman / uniqueChats.length) * 100)
       : 0;
 
     return {
@@ -1452,13 +1427,24 @@ const totalUnread = useMemo(() => {
 
                     <div className="p-2 space-y-2">
                       {notifications.map((item, index) => (
-                        <div
-                          key={index}
-                          className="rounded-2xl border border-white/10 bg-white/[0.03] px-4 py-3"
+                        <button key={item.id || item.kind || index} type="button" disabled={item.kind === "none"}
+                          onClick={() => {
+                            if (item.kind === "human") openConversation(item.id);
+                            else if (item.kind === "all-human") {
+                              setConversationFilter("needs-human"); setActivePage("conversations");
+                              setMobileConversationView("list"); setNotificationOpen(false);
+                            } else if (item.kind === "unread") {
+                              setConversationFilter("all"); setActivePage("conversations");
+                              setMobileConversationView("list"); setNotificationOpen(false);
+                            } else if (item.kind === "knowledge") {
+                              setKnowledgeTab("pending"); setActivePage("knowledge"); setNotificationOpen(false);
+                            }
+                          }}
+                          className="w-full text-left rounded-2xl border border-white/10 bg-white/[0.03] px-4 py-3 enabled:hover:bg-white/[0.07]"
                         >
-                          <div className="font-medium text-sm">{item.title}</div>
-                          <div className="text-xs text-slate-400 mt-1">{item.subtitle}</div>
-                        </div>
+                          <span className="block font-medium text-sm">{item.title}</span>
+                          <span className="block text-xs text-slate-400 mt-1">{item.subtitle}</span>
+                        </button>
                       ))}
                     </div>
                   </div>
@@ -1467,6 +1453,7 @@ const totalUnread = useMemo(() => {
             </div>
           </div>
 
+           {chatsError && <p role="alert" className="mb-4 rounded-xl border border-amber-400/30 bg-amber-400/10 p-3 text-sm text-amber-200">{chatsError}</p>}
            {/* PAGE CONTENT */}
            {demoMode && (
              <div className="mb-4 flex items-center justify-center">
@@ -1694,8 +1681,7 @@ const totalUnread = useMemo(() => {
               const msgs = groupedConversations[chat.conversation_id] || [];
               const status = getConversationStatus(msgs);
               const badge = getDashboardStatus(status);
-              const latestText = chat.latestMessage?.message || "No message content";
-              const cleanPreview = latestText === "HUMAN SUPPORT REQUEST" ? "Customer requested human support" : latestText;
+              const cleanPreview = chatDisplayText(chat.latestMessage, "No message content");
               return (
                 <button key={chat.conversation_id} onClick={() => openConversation(chat.conversation_id)} className="w-full px-5 sm:px-6 py-4 flex items-center gap-4 text-left hover:bg-white/[0.03] transition">
                   <div className="w-11 h-11 rounded-full bg-emerald-500 text-black flex items-center justify-center font-bold shrink-0">
@@ -1836,7 +1822,7 @@ const totalUnread = useMemo(() => {
                                   )}
                                 </div>
                                 <p className="text-xs text-slate-400 mt-1 truncate">
-                                  {chat.latestMessage?.message || "No messages"}
+                                  {chatDisplayText(chat.latestMessage, "No messages")}
                                 </p>
                                 <div className="mt-2 flex flex-wrap gap-1.5">
                                   <span className="text-[10px] px-2 py-1 rounded-full border border-white/10 bg-white/[0.03] text-slate-400">
@@ -1865,6 +1851,17 @@ const totalUnread = useMemo(() => {
                 >
                   {selectedUser ? (
                     <div className="flex-1 min-h-0 min-w-0 flex flex-col overflow-hidden">
+                      {selectedContact && !chatFocusMode && (
+                        <div className="mx-4 md:mx-5 mb-3 rounded-2xl border border-emerald-400/20 bg-emerald-400/10 px-4 py-3 text-sm">
+                          <p className="font-semibold text-emerald-200">Contact shared for follow-up</p>
+                          {selectedContact.email && <a className="mt-1 block break-all text-emerald-300 underline"
+                            href={`mailto:${encodeURIComponent(selectedContact.email).replace(/%40/g, "@")}`}>
+                            {selectedContact.email}
+                          </a>}
+                          {selectedContact.phone && <a className="mt-1 block text-emerald-300 underline"
+                            href={`tel:${selectedContact.phone}`}>{selectedContact.phone}</a>}
+                        </div>
+                      )}
                       {currentSelectedHumanRequest && !chatFocusMode && (
                         <div className="px-5 md:px-6 py-3 border-b border-yellow-400/20 bg-yellow-400/10 text-yellow-100 text-sm font-medium">
                           ⚠ Human support requested in this conversation.
@@ -2072,7 +2069,7 @@ const totalUnread = useMemo(() => {
                                   : "bg-white/10 text-white rounded-bl-md"
                               }`}
                             >
-                              {msg.message}
+                              {chatDisplayText(msg)}
 
                               <p
                                 className={`text-[11px] mt-2 ${
@@ -2176,6 +2173,7 @@ const totalUnread = useMemo(() => {
                       const latest = msgs[msgs.length - 1];
                       const interest = getLeadInterest(msgs);
                       const status = getConversationStatus(msgs);
+                      const contact = latestLeadContact(msgs);
 
                       return (
                         <button
@@ -2194,8 +2192,13 @@ const totalUnread = useMemo(() => {
                                   {chat.user_name || "Unnamed Lead"}
                                 </h3>
                                 <p className="text-sm text-slate-400 mt-1 truncate max-w-[320px]">
-                                  {latest?.message || "No message yet"}
+                                  {chatDisplayText(latest, "No message yet")}
                                 </p>
+                                {contact && <div className="mt-2 space-y-1 text-sm text-emerald-200 break-all">
+                                  {contact.email && <p>Email: {contact.email}</p>}
+                                  {contact.phone && <p>Phone: {contact.phone}</p>}
+                                  <p className="text-xs text-slate-400">Shared for follow-up</p>
+                                </div>}
 
                                 <div className="mt-4 flex flex-wrap gap-2">
                                   <span
@@ -2220,6 +2223,7 @@ const totalUnread = useMemo(() => {
                             </div>
 
                             <div className="text-left sm:text-right">
+                              {contact && <div className="mb-2 text-xs font-semibold text-emerald-300">Contact shared</div>}
                               <div className="text-xs text-slate-500">Source</div>
                               <div className="text-sm font-medium text-slate-300 mt-1">
                                 Website Chat

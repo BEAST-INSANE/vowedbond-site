@@ -1,5 +1,6 @@
 import { sessionConfigured, logSetupIncomplete, makeSession, method, rateBucket, readSession, setSession } from "../lib/security.mjs";
 import { allowRate, chatsRequest, dbConfigured } from "../lib/db.mjs";
+import { parseLeadEvent } from "../lib/lead-events.mjs";
 
 export default async function handler(req, res) {
   if (!method(req, res, "POST")) return;
@@ -10,11 +11,14 @@ export default async function handler(req, res) {
   try {
     const current = readSession(req, "visitor");
     if (current) {
-      const handoffs = await chatsRequest({ query: {
-        conversation_id: `eq.${current.id}`, sender: "eq.system",
-        message: "eq.HUMAN SUPPORT REQUEST", select: "id", limit: 1
+      const events = await chatsRequest({ query: {
+        conversation_id: `eq.${current.id}`, sender: "eq.system", select: "sender,message"
       } });
-      return res.status(200).json({ conversationId: current.id, humanRequested: handoffs.length > 0 });
+      return res.status(200).json({
+        conversationId: current.id,
+        humanRequested: events.some(event => event.message === "HUMAN SUPPORT REQUEST"),
+        contactShared: events.some(event => !!parseLeadEvent(event))
+      });
     }
     if (!(await allowRate(rateBucket(req, "visitor"), 30, 3600))) {
       res.setHeader("Retry-After", "3600");
@@ -22,7 +26,7 @@ export default async function handler(req, res) {
     }
     const session = makeSession("visitor");
     setSession(res, "visitor", session);
-    return res.status(200).json({ conversationId: session.claims.id, humanRequested: false });
+    return res.status(200).json({ conversationId: session.claims.id, humanRequested: false, contactShared: false });
   } catch {
     return res.status(503).json({ error: "Could not start secure chat" });
   }
