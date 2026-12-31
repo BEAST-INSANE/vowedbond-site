@@ -29,3 +29,5 @@ export default async function handler(req,res) {
     });
   } catch { return res.status(502).json({error:"Model check failed"}); }
 }
+
+// Redeploy after the preview-only secret was configured.
