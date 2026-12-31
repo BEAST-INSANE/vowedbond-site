@@ -1,6 +1,7 @@
 import { method, rateBucket, requireVisitor, textField, validConversationId } from "../lib/security.mjs";
 import { allowRate, chatsRequest } from "../lib/db.mjs";
 import { observeAndResolve } from "../lib/knowledge-ai.mjs";
+import { findPublicHelp } from "../lib/public-help.mjs";
 
 
 const SYSTEM_PROMPT = `
@@ -149,6 +150,41 @@ You should sound like a modern SaaS startup assistant:
 smart, calm, polished, confident, and useful.
 `;
 
+async function generateReply(conversationId) {
+  const history = await chatsRequest({ query: {
+    conversation_id: `eq.${conversationId}`, select: "sender,message",
+    order: "created_at.desc", limit: 12
+  } });
+  const messages = history.reverse()
+    .filter(x => ["user", "ai", "admin"].includes(x.sender) && typeof x.message === "string")
+    .map(x => ({ role: x.sender === "user" ? "user" : "assistant", content: x.message.slice(0, 4000) }));
+  if (!process.env.OPENROUTER_API_KEY) throw new Error("AI setup missing");
+  const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${process.env.OPENROUTER_API_KEY}`,
+      "Content-Type": "application/json",
+      "HTTP-Referer": "https://vowedbond.vercel.app", "X-Title": "Vowed Bond"
+    },
+    body: JSON.stringify({
+      model: "openai/gpt-4o-mini", temperature: 0.7, max_tokens: 512,
+      messages: [{ role: "system", content: SYSTEM_PROMPT }, ...messages]
+    }),
+    signal: AbortSignal.timeout(20000)
+  });
+  if (!response.ok) throw new Error("AI request failed");
+  const data = await response.json();
+  const reply = data.choices?.[0]?.message?.content;
+  if (!textField(reply, 16000)) throw new Error("Invalid AI response");
+  return reply;
+}
+
+async function saveReply(conversationId, userName, reply) {
+  await chatsRequest({ method: "POST", body: {
+    conversation_id: conversationId, user_name: userName.trim(), sender: "ai", message: reply
+  } });
+}
+
 export default async function handler(req, res) {
   if (!method(req, res, "POST")) return;
   const { message, userName, conversationId } = req.body || {};
@@ -171,9 +207,12 @@ export default async function handler(req, res) {
     if (handoffs.length) return res.status(200).json({ humanRequested: true });
 
     // Learn only sanitized intents. If classification fails, normal chat continues.
-    let faqAnswer = null;
+    let faqAnswer = null, providerBlocked = false;
     try { faqAnswer = await observeAndResolve(message); }
-    catch { console.error("vb_knowledge_unavailable"); }
+    catch (error) {
+      providerBlocked = error?.providerBlocked === true;
+      console.error("vb_knowledge_unavailable");
+    }
     if (faqAnswer) {
       await chatsRequest({ method: "POST", body: {
         conversation_id: conversationId, user_name: userName.trim(), sender: "ai", message: faqAnswer
@@ -181,34 +220,28 @@ export default async function handler(req, res) {
       return res.status(200).json({ reply: faqAnswer });
     }
 
-    const history = await chatsRequest({ query: {
-      conversation_id: `eq.${conversationId}`, select: "sender,message",
-      order: "created_at.desc", limit: 12
-    } });
-    const messages = history.reverse()
-      .filter(x => ["user", "ai", "admin"].includes(x.sender) && typeof x.message === "string")
-      .map(x => ({ role: x.sender === "user" ? "user" : "assistant", content: x.message.slice(0, 4000) }));
-    if (!process.env.OPENROUTER_API_KEY) throw new Error("AI setup missing");
-    const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${process.env.OPENROUTER_API_KEY}`,
-        "Content-Type": "application/json",
-        "HTTP-Referer": "https://vowedbond.vercel.app", "X-Title": "Vowed Bond"
-      },
-      body: JSON.stringify({
-        model: "openai/gpt-4o-mini", temperature: 0.7, max_tokens: 512,
-        messages: [{ role: "system", content: SYSTEM_PROMPT }, ...messages]
-      }),
-      signal: AbortSignal.timeout(20000)
-    });
-    if (!response.ok) throw new Error("AI request failed");
-    const data = await response.json();
-    const reply = data.choices?.[0]?.message?.content;
-    if (!textField(reply, 16000)) throw new Error("Invalid AI response");
-    await chatsRequest({ method: "POST", body: {
-      conversation_id: conversationId, user_name: userName.trim(), sender: "ai", message: reply
-    } });
+    let reply;
+    try {
+      if (providerBlocked) throw new Error("AI unavailable");
+      reply = await generateReply(conversationId);
+    } catch {
+      // The visitor message is already stored. Don't ask them to resend it
+      // just because the model is unavailable or its response is invalid.
+      console.error("vb_ai_reply_unavailable");
+      const help = findPublicHelp(message);
+      if (help) {
+        try {
+          await saveReply(conversationId, userName, help);
+          return res.status(200).json({ reply: help, source: "public_help", aiUnavailable: true });
+        } catch { /* Offer human support even if the help reply could not be saved. */ }
+      }
+      return res.status(200).json({ aiUnavailable: true });
+    }
+    try {
+      await saveReply(conversationId, userName, reply);
+    } catch {
+      return res.status(200).json({ aiUnavailable: true });
+    }
     return res.status(200).json({ reply });
   } catch {
     return res.status(503).json({ error: "Could not process message" });
