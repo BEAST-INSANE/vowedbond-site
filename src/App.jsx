@@ -1,38 +1,6 @@
 import React, { useState, useRef, useEffect } from "react";
 import DashboardShowcase from "./demo/DashboardShowcase.jsx";
-
-const FAQ_ITEMS = [
-  {
-    question: "What is a dashboard?",
-    answer:
-      "A dashboard is the control room for your AI assistant. You can view conversations, manage support requests, and keep track of customer activity in one place."
-  },
-  {
-    question: "How does the chatbot learn my business?",
-    answer:
-      "You give us your business details, website information, and instructions. We use that to shape the assistant's replies and behavior."
-  },
-  {
-    question: "Can I respond to customers myself?",
-    answer:
-      "Yes. You can take over conversations anytime using human support. The dashboard keeps everything organized."
-  },
-  {
-    question: "Do I need coding knowledge?",
-    answer:
-      "No. The chatbot is designed to be simple to install and manage, even if you are not technical."
-  },
-  {
-    question: "How long does installation take?",
-    answer:
-      "That depends on the business and the setup, but the goal is always to keep installation as smooth and quick as possible."
-  },
-  {
-    question: "How much does it cost?",
-    answer:
-      "Pricing depends on your business needs, features, and customization level. We estimate cost based on what you actually need."
-  }
-];
+import { PUBLIC_FAQ } from "../lib/public-help.mjs";
 
 // The phone bezel is separate from the video: the clip keeps its native
 // aspect ratio and reaches both screen edges without letterboxing.
@@ -127,6 +95,11 @@ export default function App() {
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [humanRequested, setHumanRequested] = useState(false);
+  const [aiUnavailable, setAiUnavailable] = useState(false);
+  const [deliveryUncertain, setDeliveryUncertain] = useState(false);
+  const [handoffError, setHandoffError] = useState("");
+  const [requestingHuman, setRequestingHuman] = useState(false);
+  const requestingHumanRef = useRef(false);
 
   const [lastAdminReply, setLastAdminReply] = useState(() => {
     return localStorage.getItem("lastAdminReply") || "";
@@ -281,16 +254,46 @@ export default function App() {
       if (response.status === 401) reconnectVisitor();
       if (!response.ok) throw new Error("Message failed");
       const data = await response.json();
+      setDeliveryUncertain(false);
+      setAiUnavailable(!!data.aiUnavailable);
       if (data.humanRequested) {
         setHumanRequested(true);
+        setAiUnavailable(false);
       } else if (data.reply) {
-        setMessages(prev => [...prev, { role: "bot", text: data.reply, time: time() }]);
+        setMessages(prev => [...prev, {
+          role: "bot", text: data.reply, source: data.source, time: time()
+        }]);
       }
     } catch {
-      setMessages(prev => [...prev, {
-        role: "bot", text: "Could not confirm your message was sent. Please try again.", time: time()
-      }]);
+      setDeliveryUncertain(true);
     } finally { setLoading(false); }
+  };
+
+  const requestHuman = async () => {
+    if (humanRequested || !visitorReady || requestingHumanRef.current) return;
+    requestingHumanRef.current = true;
+    setRequestingHuman(true);
+    setHandoffError("");
+    try {
+      const response = await fetch("/api/handoff", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ userName, conversationId })
+      });
+      if (response.status === 401) reconnectVisitor();
+      if (!response.ok) throw new Error("Handoff failed");
+      setHumanRequested(true);
+      setAiUnavailable(false);
+      setDeliveryUncertain(false);
+      setMessages(prev => [...prev, {
+        role: "bot", text: "Your support request was sent. You can keep messaging here.",
+        time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+      }]);
+    } catch {
+      setHandoffError("Couldn’t confirm the support request. Please try again.");
+    } finally {
+      requestingHumanRef.current = false;
+      setRequestingHuman(false);
+    }
   };
 
   const handleKeyDown = (e) => {
@@ -632,7 +635,7 @@ export default function App() {
           </div>
 
           <div className="mt-12 max-w-4xl mx-auto space-y-3">
-            {FAQ_ITEMS.map((item, index) => {
+            {PUBLIC_FAQ.map((item, index) => {
               const open = openFaq === index;
 
               return (
@@ -838,7 +841,7 @@ export default function App() {
                     </h2>
 
                     <p className="text-sm text-slate-400">
-                      We reply instantly
+                      {humanRequested ? "Human support requested" : aiUnavailable ? "AI temporarily unavailable" : "AI assistant"}
                     </p>
                   </div>
                 </div>
@@ -904,6 +907,9 @@ export default function App() {
                         )}
 
                         <div>
+                          {msg.source === "public_help" && (
+                            <p className="mb-1 text-xs text-emerald-300">Vowed Bond quick help</p>
+                          )}
                           <div
                             className={`px-5 py-4 rounded-[26px] text-[15px] leading-relaxed ${
                               msg.role === "user"
@@ -975,6 +981,8 @@ export default function App() {
                   />
 
                   <button
+                    type="button"
+                    aria-label="Send message"
                     disabled={loading || !visitorReady}
                     onClick={sendMessage}
                     className={`w-14 h-14 rounded-full text-black font-bold text-xl flex items-center justify-center transition ${
@@ -987,44 +995,32 @@ export default function App() {
                   </button>
                 </div>
 
-                <div className="flex items-center justify-between mt-3">
+                {aiUnavailable && !humanRequested && (
+                  <div role="status" className="mt-3 rounded-2xl border border-amber-400/30 bg-amber-400/10 px-4 py-3 text-sm text-amber-100">
+                    AI replies are temporarily unavailable. Your message was saved.
+                    You can request human support below.
+                  </div>
+                )}
+                {deliveryUncertain && (
+                  <div role="alert" className="mt-3 rounded-2xl border border-amber-400/30 bg-amber-400/10 px-4 py-3 text-sm text-amber-100">
+                    We couldn’t confirm delivery. You can request human support or try sending again.
+                  </div>
+                )}
+                {handoffError && (
+                  <p role="alert" className="mt-3 text-sm text-amber-200">{handoffError}</p>
+                )}
+                <div className="flex items-center justify-between gap-3 mt-3">
                   <button
-                    onClick={async () => {
-                      if (humanRequested || !visitorReady) return;
-                      try {
-                        const response = await fetch("/api/handoff", {
-                          method: "POST", headers: { "Content-Type": "application/json" },
-                          body: JSON.stringify({ userName, conversationId })
-                        });
-                        if (response.status === 401) reconnectVisitor();
-                        if (!response.ok) throw new Error("Handoff failed");
-                        setHumanRequested(true);
-                        setMessages(prev => [...prev, {
-                          role: "bot", text: "A human support member has been notified.",
-                          time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
-                        }]);
-                      } catch {
-                        setMessages(prev => [...prev, {
-                          role: "bot", text: "Could not request human support. Please try again.",
-                          time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
-                        }]);
-                      }
-                    }}
-                    disabled={humanRequested || !visitorReady}
-                    className={`text-sm transition ${
-                      humanRequested
-                        ? "text-gray-500"
-                        : "text-emerald-400 hover:text-emerald-300"
-                    }`}
+                    type="button"
+                    onClick={requestHuman}
+                    disabled={humanRequested || requestingHuman || !visitorReady}
+                    className={(aiUnavailable || deliveryUncertain) && !humanRequested
+                      ? "rounded-full bg-emerald-500 px-4 py-2 text-sm font-bold text-black hover:bg-emerald-400"
+                      : "text-sm text-emerald-400 hover:text-emerald-300 disabled:text-gray-500"}
                   >
-                    {humanRequested
-                      ? "Human support requested"
-                      : "Talk to a human"}
+                    {humanRequested ? "Human support requested" : requestingHuman ? "Requesting support…" : "Talk to a human"}
                   </button>
-
-                  <p className="text-xs text-slate-500">
-                    Powered by Vowed Bond AI
-                  </p>
+                  <p className="text-xs text-slate-500">Powered by Vowed Bond AI</p>
                 </div>
               </div>
             </>
