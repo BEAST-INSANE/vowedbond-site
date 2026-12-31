@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from "react";
+import DashboardShowcase from "./demo/DashboardShowcase.jsx";
 
 const FAQ_ITEMS = [
   {
@@ -479,119 +480,7 @@ export default function App() {
             </p>
           </div>
 
-          <div className="mt-14 max-w-6xl mx-auto">
-            <div className="rounded-[2rem] border border-white/10 bg-white/[0.03] p-4 md:p-6 shadow-2xl">
-              <div className="rounded-[1.5rem] border border-white/10 bg-[#060816] overflow-hidden">
-                <div className="flex items-center gap-2 px-4 py-3 border-b border-white/10 bg-white/[0.03]">
-                  <span className="w-3 h-3 rounded-full bg-red-400/80"></span>
-                  <span className="w-3 h-3 rounded-full bg-yellow-400/80"></span>
-                  <span className="w-3 h-3 rounded-full bg-green-400/80"></span>
-                  <div className="ml-4 h-3 w-40 rounded-full bg-white/10"></div>
-                </div>
-
-                <div className="grid lg:grid-cols-[260px_1fr] min-h-[460px]">
-                  <aside className="border-b lg:border-b-0 lg:border-r border-white/10 p-4 md:p-5 bg-white/[0.02]">
-                    <div className="flex items-center gap-3">
-                      <div className="w-11 h-11 rounded-2xl bg-emerald-500/15 border border-emerald-500/20 flex items-center justify-center text-emerald-300 font-bold">
-                        VB
-                      </div>
-                      <div>
-                        <div className="font-semibold">Dashboard</div>
-                        <div className="text-xs text-slate-500">Live support control</div>
-                      </div>
-                    </div>
-
-                    <div className="mt-6 space-y-2 text-sm">
-                      {["Chats", "Leads", "Support", "Settings"].map((item, index) => (
-                        <div
-                          key={item}
-                          className={`flex items-center justify-between rounded-2xl px-4 py-3 border ${
-                            index === 0
-                              ? "bg-emerald-500/10 border-emerald-500/20 text-emerald-200"
-                              : "bg-white/[0.02] border-white/10 text-slate-300"
-                          }`}
-                        >
-                          <span>{item}</span>
-                          <span className="text-xs text-slate-500">
-                            {index === 0 ? "12" : ""}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  </aside>
-
-                  <main className="p-4 md:p-6 space-y-4">
-                    <div className="grid sm:grid-cols-3 gap-4">
-                      {[
-                        ["Conversations", "124"],
-                        ["Active Leads", "17"],
-                        ["Support Requests", "3"]
-                      ].map(([label, value]) => (
-                        <div
-                          key={label}
-                          className="rounded-2xl border border-white/10 bg-white/[0.04] p-4"
-                        >
-                          <div className="text-sm text-slate-400">{label}</div>
-                          <div className="mt-2 text-3xl font-bold display-font text-white">
-                            {value}
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-
-                    <div className="rounded-[1.5rem] border border-white/10 bg-white/[0.03] p-4 md:p-5">
-                      <div className="flex items-center justify-between">
-                        <div>
-                          <div className="text-lg font-semibold">Recent Chats</div>
-                          <div className="text-sm text-slate-500">
-                            Manage everything from one place
-                          </div>
-                        </div>
-                        <div className="text-xs px-3 py-1 rounded-full bg-emerald-500/10 text-emerald-300 border border-emerald-500/20">
-                          Live
-                        </div>
-                      </div>
-
-                      <div className="mt-5 space-y-3">
-                        {[
-                          {
-                            name: "Maya",
-                            msg: "Can I book an appointment?"
-                          },
-                          {
-                            name: "Arjun",
-                            msg: "What are your prices?"
-                          },
-                          {
-                            name: "Sara",
-                            msg: "Need help with support."
-                          }
-                        ].map((chat) => (
-                          <div
-                            key={chat.name}
-                            className="flex items-center gap-4 rounded-2xl border border-white/10 bg-white/[0.02] px-4 py-3"
-                          >
-                            <div className="w-10 h-10 rounded-2xl bg-white/10 border border-white/10 flex items-center justify-center font-semibold">
-                              {chat.name[0]}
-                            </div>
-                            <div className="flex-1">
-                              <div className="font-medium">{chat.name}</div>
-                              <div className="text-sm text-slate-400">
-                                {chat.msg}
-                              </div>
-                            </div>
-                            <div className="text-xs text-emerald-300">
-                              New
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  </main>
-                </div>
-              </div>
-            </div>
-          </div>
+          <DashboardShowcase mobile={portraitShowcase} />
         </section>
 
         {/* BUILD YOUR OWN AI ASSISTANT */}

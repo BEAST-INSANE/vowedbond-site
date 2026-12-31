@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import KnowledgePanel from "./KnowledgePanel.jsx";
 
 const NAV_ITEMS = [
   { id: "dashboard", label: "Dashboard", icon: "🏠" },
@@ -228,6 +229,10 @@ export default function Dashboard() {
   const [conversationFilter, setConversationFilter] = useState("all");
   const [leadFilter, setLeadFilter] = useState("all");
   const [knowledgeTab, setKnowledgeTab] = useState("approved");
+  const [knowledgeRows, setKnowledgeRows] = useState([]);
+  const [knowledgeLoading, setKnowledgeLoading] = useState(false);
+  const [knowledgeError, setKnowledgeError] = useState("");
+  const [knowledgeReload, setKnowledgeReload] = useState(0);
   const [dashboardRange, setDashboardRange] = useState("7D");
 
   const [unreadCounts, setUnreadCounts] = useState(() => {
@@ -326,6 +331,35 @@ export default function Dashboard() {
       .finally(() => { if (active) setAuthChecking(false); });
     return () => { active = false; };
   }, []);
+
+  // Load only through the authenticated server route. Demo rows stay separate.
+  useEffect(() => {
+    if (!authorized) {
+      setKnowledgeRows([]);
+      setKnowledgeError("");
+      setKnowledgeLoading(false);
+      return;
+    }
+    const controller = new AbortController();
+    setKnowledgeLoading(true);
+    setKnowledgeError("");
+    fetch("/api/knowledge", { cache: "no-store", signal: controller.signal })
+      .then(async response => {
+        if (response.status === 401) { setAuthorized(false); setRows([]); return; }
+        if (!response.ok) throw new Error("Knowledge Base could not be loaded.");
+        const data = await response.json();
+        if (!Array.isArray(data)) throw new Error("Invalid Knowledge Base response.");
+        setKnowledgeRows(data);
+      })
+      .catch(err => { if (err.name !== "AbortError") setKnowledgeError(err.message); })
+      .finally(() => { if (!controller.signal.aborted) setKnowledgeLoading(false); });
+    return () => controller.abort();
+  }, [authorized, knowledgeReload]);
+
+  const updateKnowledgeRow = row => {
+    if (!row?.id) return;
+    setKnowledgeRows(previous => [row, ...previous.filter(item => item.id !== row.id)]);
+  };
 
   const forgetSession = () => {
     setAuthorized(false);
@@ -523,8 +557,8 @@ const totalUnread = useMemo(() => {
     }).length;
   }, [uniqueChats, groupedConversations]);
 
-  const approvedTopics = KNOWLEDGE_GROUPS.approved.length;
-  const pendingTopics = KNOWLEDGE_GROUPS.pending.length;
+  const approvedTopics = demoMode ? KNOWLEDGE_GROUPS.approved.length : knowledgeRows.filter(row => row.status === "approved").length;
+  const pendingTopics = demoMode ? KNOWLEDGE_GROUPS.pending.length : knowledgeRows.filter(row => row.status === "pending").length;
 
   const notificationCount = totalUnread + humanRequestsCount + pendingTopics;
 
@@ -2200,7 +2234,14 @@ const totalUnread = useMemo(() => {
               </div>
             )}
 
-            {activePage === "knowledge" && (
+            {activePage === "knowledge" && !demoMode && (
+              <KnowledgePanel rows={knowledgeRows} tab={knowledgeTab} setTab={setKnowledgeTab}
+                loading={knowledgeLoading} loadError={knowledgeError}
+                onRetry={() => setKnowledgeReload(n => n + 1)}
+                onRow={updateKnowledgeRow} onUnauthorized={forgetSession} />
+            )}
+
+            {activePage === "knowledge" && demoMode && (
               <div className="space-y-4">
 
                 <div className="rounded-[32px] border border-white/10 bg-white/[0.04] p-4 md:p-5">
