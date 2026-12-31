@@ -9,7 +9,8 @@
     "test:security": "node --test tests/security.test.mjs",
     "test:knowledge": "node --test tests/knowledge.test.mjs",
     "test:visitor": "node --test tests/visitor-recovery.test.mjs",
-    "test": "npm run test:security && npm run test:knowledge && npm run test:visitor"
+    "test:leads": "node --test tests/leads.test.mjs",
+    "test": "npm run test:security && npm run test:knowledge && npm run test:visitor && npm run test:leads"
   },
   "dependencies": {
     "react-router-dom": "^6.28.0",

@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect } from "react";
 import DashboardShowcase from "./demo/DashboardShowcase.jsx";
 import { PUBLIC_FAQ } from "../lib/public-help.mjs";
+import LeadCapture from "./LeadCapture.jsx";
 
 // The phone bezel is separate from the video: the clip keeps its native
 // aspect ratio and reaches both screen edges without letterboxing.
@@ -95,6 +96,7 @@ export default function App() {
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [humanRequested, setHumanRequested] = useState(false);
+  const [contactShared, setContactShared] = useState(false);
   const [aiUnavailable, setAiUnavailable] = useState(false);
   const [deliveryUncertain, setDeliveryUncertain] = useState(false);
   const [handoffError, setHandoffError] = useState("");
@@ -196,6 +198,7 @@ export default function App() {
       localStorage.setItem("conversation_id", session.conversationId);
       setConversationId(session.conversationId);
       setHumanRequested(!!session.humanRequested);
+      setContactShared(!!session.contactShared);
       setVisitorReady(true);
     }).catch(() => {
       if (!cancelled) {
@@ -803,6 +806,8 @@ export default function App() {
                   visitorPromiseRef.current = null;
                   setVisitorReady(false);
                   setConversationId("");
+                  setContactShared(false);
+                  setHumanRequested(false);
 
                   setUserName(cleaned);
                   setShowNamePopup(false);
@@ -1022,6 +1027,9 @@ export default function App() {
                   </button>
                   <p className="text-xs text-slate-500">Powered by Vowed Bond AI</p>
                 </div>
+                <LeadCapture ready={visitorReady} conversationId={conversationId} userName={userName}
+                  shared={contactShared} onSaved={() => setContactShared(true)}
+                  onRemoved={() => setContactShared(false)} onSessionExpired={reconnectVisitor} />
               </div>
             </>
           )}
