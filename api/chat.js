@@ -1,5 +1,7 @@
 import { method, rateBucket, requireVisitor, textField, validConversationId } from "../lib/security.mjs";
 import { allowRate, chatsRequest } from "../lib/db.mjs";
+import { observeAndResolve } from "../lib/knowledge-ai.mjs";
+
 
 const SYSTEM_PROMPT = `
 You are Vowed Bond AI, the official AI assistant for Vowed Bond.
@@ -167,6 +169,17 @@ export default async function handler(req, res) {
       message: "eq.HUMAN SUPPORT REQUEST", select: "id", limit: 1
     } });
     if (handoffs.length) return res.status(200).json({ humanRequested: true });
+
+    // Learn only sanitized intents. If classification fails, normal chat continues.
+    let faqAnswer = null;
+    try { faqAnswer = await observeAndResolve(message); }
+    catch { console.error("vb_knowledge_unavailable"); }
+    if (faqAnswer) {
+      await chatsRequest({ method: "POST", body: {
+        conversation_id: conversationId, user_name: userName.trim(), sender: "ai", message: faqAnswer
+      } });
+      return res.status(200).json({ reply: faqAnswer });
+    }
 
     const history = await chatsRequest({ query: {
       conversation_id: `eq.${conversationId}`, select: "sender,message",

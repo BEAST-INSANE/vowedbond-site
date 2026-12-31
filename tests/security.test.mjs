@@ -27,6 +27,8 @@ beforeEach(() => {
     const url = new URL(input);
     calls.push({ url, options });
     if (url.pathname.endsWith("/rpc/vb_consume_rate_limit")) return Response.json(rateAllowed);
+    if (url.pathname === "/rest/v1/vb_knowledge") return Response.json([]);
+    if (url.pathname.endsWith("/rpc/vb_observe_knowledge")) throw Error("Unexpected observation");
     if (url.hostname === "openrouter.ai") return Response.json({ choices: [{ message: { content: "Test answer" } }] });
     if (url.pathname === "/rest/v1/chats") {
       if (options.method === "POST") {
