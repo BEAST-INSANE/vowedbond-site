@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect } from "react";
 import DashboardShowcase from "./demo/DashboardShowcase.jsx";
 import { PUBLIC_FAQ } from "../lib/public-help.mjs";
+import { mergeStaffReplies, staffCursor, staffReplyUrl } from "../lib/staff-replies.mjs";
 import LeadCapture from "./LeadCapture.jsx";
 
 // The phone bezel is separate from the video: the clip keeps its native
@@ -59,6 +60,9 @@ export default function App() {
   }, []);
 
   const [chatOpen, setChatOpen] = useState(false);
+  const [inquiryRequest, setInquiryRequest] = useState(0);
+  const closeChat = () => { setChatOpen(false); setInquiryRequest(0); };
+  const openInquiry = () => { setInquiryRequest(n => n + 1); setChatOpen(true); };
 
   const [userName, setUserName] = useState(
     localStorage.getItem("vb_user_name") || ""
@@ -103,9 +107,13 @@ export default function App() {
   const [requestingHuman, setRequestingHuman] = useState(false);
   const requestingHumanRef = useRef(false);
 
-  const [lastAdminReply, setLastAdminReply] = useState(() => {
-    return localStorage.getItem("lastAdminReply") || "";
+  const [staffSync, setStaffSync] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem("vb_staff_sync") || "null");
+      return saved?.conversationId && staffCursor(saved.cursor) ? saved : null;
+    } catch { return null; }
   });
+  const staffSyncRef = useRef(staffSync);
 
   const [conversationId, setConversationId] = useState(() => {
     return localStorage.getItem("conversation_id") || "";
@@ -143,10 +151,16 @@ export default function App() {
       .join("")
       .slice(0, 2) || "VB";
 
-  // SAVE MESSAGES
+  // Save messages before advancing the cursor. A reload between writes can
+  // replay replies, but their IDs prevent duplicates.
   useEffect(() => {
     localStorage.setItem("vb_messages", JSON.stringify(messages));
-  }, [messages]);
+    if (staffSync && staffSync.conversationId === conversationId) {
+      localStorage.setItem("vb_staff_sync", JSON.stringify(staffSync));
+    } else {
+      localStorage.removeItem("vb_staff_sync");
+    }
+  }, [messages, staffSync, conversationId]);
 
   // AUTO SCROLL
   useEffect(() => {
@@ -188,7 +202,8 @@ export default function App() {
         const oldMessages = localStorage.getItem("vb_messages");
         if (oldMessages) localStorage.setItem("vb_previous_messages", oldMessages);
         localStorage.removeItem("lastAdminReply");
-        setLastAdminReply("");
+        staffSyncRef.current = null;
+        setStaffSync(null);
         setMessages([{
           role: "bot",
           text: `Hello ${userName}! A new secure conversation has started. How can I help?`,
@@ -215,32 +230,40 @@ export default function App() {
     setVisitorRetry(n => n + 1);
   };
 
-  // Only the holder of the signed visitor cookie can read this reply.
+  // Read every staff reply in order, including those sent while chat was closed.
+  // The signed visitor cookie limits the endpoint to this conversation.
   useEffect(() => {
     if (!chatOpen || !visitorReady || !conversationId) return;
-    let stopped = false;
+    let stopped = false, polling = false;
     const poll = async () => {
+      if (polling) return;
+      polling = true;
       try {
-        const response = await fetch("/api/getReply");
+        const saved = staffSyncRef.current;
+        const cursor = saved?.conversationId === conversationId ? saved.cursor : null;
+        const response = await fetch(staffReplyUrl(cursor));
         if (response.status === 401 && !stopped) {
           reconnectVisitor();
           return;
         }
         if (!response.ok) return;
         const data = await response.json();
-        if (!stopped && data.message && data.message !== lastAdminReply) {
-          setLastAdminReply(data.message);
-          localStorage.setItem("lastAdminReply", data.message);
-          setMessages(prev => [...prev, {
-            role: "human", text: data.message,
-            time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
-          }]);
+        if (!stopped && Array.isArray(data.replies) && data.replies.length) {
+          const next = staffCursor(data.cursor);
+          const last = staffCursor(data.replies[data.replies.length - 1]);
+          if (!next || !last || next.id !== last.id || next.created_at !== last.created_at ||
+              data.replies.some(row => !staffCursor(row) || typeof row.message !== "string")) return;
+          setMessages(prev => mergeStaffReplies(prev, data.replies));
+          const sync = { conversationId, cursor: next };
+          staffSyncRef.current = sync;
+          setStaffSync(sync);
         }
-      } catch { /* Retry on the next poll. */ }
+      } catch { /* Retry on the next poll. */ } finally { polling = false; }
     };
+    poll();
     const interval = setInterval(poll, 2000);
     return () => { stopped = true; clearInterval(interval); };
-  }, [chatOpen, visitorReady, conversationId, lastAdminReply]);
+  }, [chatOpen, visitorReady, conversationId]);
 
   const sendMessage = async () => {
     if (!input.trim() || loading || !visitorReady) return;
@@ -681,41 +704,12 @@ export default function App() {
             </h2>
 
             <p className="mt-6 text-slate-300 text-base md:text-xl max-w-3xl mx-auto leading-relaxed">
-              Choose the way you want to reach us. You can add your real links later.
+              Tell us what you need in chat and share your contact details if you’d like a follow-up.
             </p>
-          </div>
-
-          <div className="mt-12 grid gap-4 md:grid-cols-3 max-w-5xl mx-auto">
-            {[
-              {
-                title: "WhatsApp",
-                desc: "Fastest way to reach us.",
-                icon: "💬"
-              },
-              {
-                title: "Instagram",
-                desc: "See updates and contact us.",
-                icon: "📸"
-              },
-              {
-                title: "Email",
-                desc: "For detailed inquiries.",
-                icon: "✉️"
-              }
-            ].map((item) => (
-              <div
-                key={item.title}
-                className="rounded-[1.5rem] border border-white/10 bg-white/[0.03] p-6"
-              >
-                <div className="text-3xl">{item.icon}</div>
-                <h3 className="mt-4 text-xl md:text-2xl font-bold">
-                  {item.title}
-                </h3>
-                <p className="mt-2 text-sm md:text-base text-slate-400 leading-relaxed">
-                  {item.desc}
-                </p>
-              </div>
-            ))}
+            <button type="button" onClick={openInquiry}
+              className="mt-8 min-h-[48px] rounded-full bg-emerald-500 px-7 py-3 font-bold text-black transition hover:bg-emerald-400 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-emerald-300">
+              Open inquiry chat
+            </button>
           </div>
         </section>
 
@@ -734,7 +728,7 @@ export default function App() {
 
       {/* CHAT BUTTON */}
       <button
-        onClick={() => setChatOpen(!chatOpen)}
+        onClick={() => chatOpen ? closeChat() : setChatOpen(true)}
         className="fixed bottom-5 sm:bottom-6 right-4 z-50 w-16 h-16 rounded-full bg-slate-900 border border-emerald-400/60 shadow-[0_0_25px_rgba(16,185,129,0.35)] flex items-center justify-center hover:scale-110 transition duration-300 overflow-hidden"
       >
         <img
@@ -750,7 +744,8 @@ export default function App() {
           {showNamePopup ? (
             <div className="flex-1 flex flex-col justify-center p-6 pt-2 gap-4 relative">
               <button
-                onClick={() => setChatOpen(false)}
+                onClick={closeChat}
+                aria-label="Close chat"
                 className="absolute top-4 right-4 text-2xl text-slate-400 hover:text-white transition"
               >
                 ×
@@ -803,6 +798,10 @@ export default function App() {
                   localStorage.setItem("vb_user_name", cleaned);
 
                   localStorage.removeItem("conversation_id");
+                  localStorage.removeItem("vb_staff_sync");
+                  localStorage.removeItem("lastAdminReply");
+                  staffSyncRef.current = null;
+                  setStaffSync(null);
                   visitorPromiseRef.current = null;
                   setVisitorReady(false);
                   setConversationId("");
@@ -852,7 +851,8 @@ export default function App() {
                 </div>
 
                 <button
-                  onClick={() => setChatOpen(false)}
+                  onClick={closeChat}
+                  aria-label="Close chat"
                   className="text-2xl text-slate-400 hover:text-white transition"
                 >
                   ×
@@ -969,7 +969,7 @@ export default function App() {
                 )}
               </div>
 
-              <div className="p-4 border-t border-white/10 bg-white/[0.02]">
+              <div className="shrink-0 max-h-[70%] overflow-y-auto p-4 border-t border-white/10 bg-white/[0.02]">
                 {visitorError && (
                   <button type="button" onClick={reconnectVisitor} className="mb-3 text-sm text-emerald-300">
                     Secure chat unavailable. Retry
@@ -1028,6 +1028,7 @@ export default function App() {
                   <p className="text-xs text-slate-500">Powered by Vowed Bond AI</p>
                 </div>
                 <LeadCapture ready={visitorReady} conversationId={conversationId} userName={userName}
+                  openRequest={inquiryRequest}
                   shared={contactShared} onSaved={() => setContactShared(true)}
                   onRemoved={() => setContactShared(false)} onSessionExpired={reconnectVisitor} />
               </div>
