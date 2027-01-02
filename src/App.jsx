@@ -405,7 +405,7 @@ export default function App() {
 
         {/* HERO */}
         <section id="top" className="pt-12 md:pt-16 pb-8 md:pb-12 text-center">
-          <p className="text-emerald-400/90 uppercase tracking-[0.25em] text-[15px] md:text-xs font-semibold">
+          <p className="text-emerald-400/90 uppercase tracking-[0.16em] text-xl md:text-[22px] font-semibold">
             AI Support Automation
           </p>
 
@@ -443,7 +443,7 @@ export default function App() {
 
 <div className="mt-24 md:mt-28 text-center">
 
-<p className="text-emerald-400 uppercase tracking-[0.20em] text-[17px] md:text-xs font-semibold mb-4">
+<p className="text-emerald-400 uppercase tracking-[0.16em] text-xl md:text-[22px] font-semibold mb-4">
   Chatbot Demo
 </p>
   </div>
@@ -493,7 +493,7 @@ export default function App() {
         {/* DASHBOARD PREVIEW */}
         <section id="dashboard" className="py-20 md:py-28">
           <div className="text-center max-w-3xl mx-auto">
-            <p className="text-emerald-400 uppercase tracking-[0.20em] text-[17px] md:text-xs font-semibold">
+            <p className="text-emerald-400 uppercase tracking-[0.16em] text-xl md:text-[22px] font-semibold">
               Dashboard Preview
             </p>
 
@@ -515,7 +515,7 @@ export default function App() {
         {/* BUILD YOUR OWN AI ASSISTANT */}
         <section id="builder" className="py-20 md:py-28">
           <div className="text-center max-w-3xl mx-auto">
-            <p className="text-emerald-400 uppercase tracking-[0.20em] text-[17px] md:text-xs font-semibold">
+            <p className="text-emerald-400 uppercase tracking-[0.16em] text-xl md:text-[22px] font-semibold">
               Build Your Own AI Assistant
             </p>
 
@@ -647,7 +647,7 @@ export default function App() {
         {/* FAQ */}
         <section id="faq" className="py-20 md:py-28">
           <div className="text-center max-w-3xl mx-auto">
-            <p className="text-emerald-400 uppercase tracking-[0.11em] text-[19px] md:text-xs font-semibold">
+            <p className="text-emerald-400 uppercase tracking-[0.16em] text-xl md:text-[22px] font-semibold">
               FAQ
             </p>
 
@@ -695,7 +695,7 @@ export default function App() {
         {/* CONTACT */}
         <section id="contact" className="py-20 md:py-28">
           <div className="text-center max-w-3xl mx-auto">
-            <p className="text-emerald-400 uppercase tracking-[0.25em] text-[15px] md:text-xs font-semibold">
+            <p className="text-emerald-400 uppercase tracking-[0.16em] text-xl md:text-[22px] font-semibold">
               Contact
             </p>
 
