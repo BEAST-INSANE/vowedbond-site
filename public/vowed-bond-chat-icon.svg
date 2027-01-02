@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="71" height="58" viewBox="44 7 71 58" role="img" aria-labelledby="title">
+  <title id="title">Vowed Bond chat</title>
+  <defs>
+    <linearGradient id="aqua" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="#d4fbfc"/>
+      <stop offset=".25" stop-color="#acf9f5"/>
+      <stop offset=".6" stop-color="#7cf5f7"/>
+      <stop offset="1" stop-color="#68dbf1"/>
+    </linearGradient>
+    <linearGradient id="pearl" gradientUnits="userSpaceOnUse" x1="45.5" y1="0" x2="113" y2="0">
+      <stop stop-color="#7bd6f6"/>
+      <stop offset=".14" stop-color="#84f5fb"/>
+      <stop offset=".31" stop-color="#c0fbf6"/>
+      <stop offset=".46" stop-color="#e5fcf8"/>
+      <stop offset=".59" stop-color="#fdfafd"/>
+      <stop offset=".74" stop-color="#fcf3fa"/>
+      <stop offset=".9" stop-color="#ffe2fc"/>
+      <stop offset="1" stop-color="#f3b0e2"/>
+    </linearGradient>
+    <linearGradient id="violet" gradientUnits="userSpaceOnUse" x1="0" y1="38" x2="0" y2="62">
+      <stop stop-color="#bfc9fd" stop-opacity="0"/>
+      <stop offset=".48" stop-color="#bcd1ff" stop-opacity=".79"/>
+      <stop offset=".68" stop-color="#a2bcfc" stop-opacity=".98"/>
+      <stop offset="1" stop-color="#8965db"/>
+    </linearGradient>
+    <radialGradient id="sky" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1" gradientTransform="translate(53 45) scale(28 19)">
+      <stop stop-color="#86e6f3"/>
+      <stop offset=".56" stop-color="#89dfff" stop-opacity=".81"/>
+      <stop offset="1" stop-color="#73c2ff" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="rose" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1" gradientTransform="translate(108 49) scale(23 23)">
+      <stop stop-color="#fa9dfa"/>
+      <stop offset=".4" stop-color="#f49bf8" stop-opacity=".92"/>
+      <stop offset=".71" stop-color="#ffb1fb" stop-opacity=".56"/>
+      <stop offset="1" stop-color="#ffcafc" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="lilac" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1" gradientTransform="translate(82 52) rotate(8) scale(11 8)">
+      <stop stop-color="#d9d5ff" stop-opacity=".86"/>
+      <stop offset=".42" stop-color="#cccfff" stop-opacity=".7"/>
+      <stop offset="1" stop-color="#d8cbfe" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="mint" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="#e4feff"/>
+      <stop offset="1" stop-color="#a8f6ed"/>
+    </linearGradient>
+    <linearGradient id="blush" gradientUnits="userSpaceOnUse" x1="114" y1="26" x2="144.35" y2="112.8">
+      <stop stop-color="#f3eaf7"/>
+      <stop offset=".32" stop-color="#f2ccf6"/>
+      <stop offset=".69" stop-color="#f2a4f5"/>
+      <stop offset="1" stop-color="#f073f2"/>
+    </linearGradient>
+    <path id="bubble" fill-rule="evenodd" d="
+      M45.49 37.04
+      C45.49 25.42 60.69 8.78 84.38 8.78
+      C104.1 8.78 113.06 21.12 113.06 31.68
+      C113.06 43.09 105.37 47.99 96.67 52.86
+      C91.42 55.8 87.05 58.35 83.5 62.85
+      C77.88 58.25 73.63 57.08 68.4 55.95
+      C61.31 54.42 45.49 51.61 45.49 37.04 Z
+      M53.64 34.55
+      C53.64 25.2 66.49 17.58 83.41 17.58
+      C97.06 17.58 104.82 23.94 104.82 31.17
+      C104.82 41.69 90.12 46.92 76.06 46.92
+      C61.5 46.92 53.64 41.86 53.64 34.55 Z"/>
+  </defs>
+  <g id="chat">
+    <use xlink:href="#bubble" fill="url(#pearl)"/>
+    <use xlink:href="#bubble" fill="url(#violet)"/>
+    <use xlink:href="#bubble" fill="url(#sky)"/>
+    <use xlink:href="#bubble" fill="url(#rose)"/>
+    <use xlink:href="#bubble" fill="url(#lilac)"/>
+    <circle cx="69.02" cy="32.3" r="3.02" fill="url(#mint)"/>
+    <circle cx="88.85" cy="31.74" r="3.1" fill="#faf9fc"/>
+  </g>
+</svg>
