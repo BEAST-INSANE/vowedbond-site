@@ -123,7 +123,7 @@ export default function AskDashboard({ open, onClose, onUnauthorized }) {
             <button type="submit" disabled={loading || !question.trim()}
               className="rounded-xl bg-emerald-400 px-4 py-3 text-sm font-bold text-black disabled:opacity-40">Ask</button>
           </div>
-          <p className="mt-2 text-xs text-slate-500">Dates use UTC. Avoid personal details in questions; complex questions may use the configured AI provider.</p>
+          <p className="mt-2 text-xs text-slate-500">Dates use UTC. This chat clears on page reload. Complex questions request zero-data-retention routing from OpenRouter.</p>
         </form>
       </section>
     </div>
