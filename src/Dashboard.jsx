@@ -4,6 +4,7 @@ import SummaryDialog from "./SummaryDialog.jsx";
 import AskDashboard from "./AskDashboard.jsx";
 import { chatDisplayText, isLeadEvent, latestLeadContact } from "../lib/lead-events.mjs";
 import { getConversationStatus, hasHumanSupportRequest } from "../lib/conversation-state.mjs";
+import { markConversationRead, reconcileUnread, visibleConversation } from "../lib/dashboard-unread.mjs";
 import { prepareSummary, fallbackSummary } from "../lib/summary.mjs";
 import { DEFAULT_CHAT_SETTINGS, validateChatSettings, readLegacyChatSettings } from "../lib/chat-settings.mjs";
 
@@ -40,6 +41,7 @@ const PAGE_META = {
 
 const CONVERSATION_FILTERS = [
   { id: "all", label: "All Chats" },
+  { id: "unread", label: "Unread" },
   { id: "needs-human", label: "Needs Human" },
   { id: "ai-active", label: "AI Active" },
   { id: "human-active", label: "Human Active" },
@@ -169,6 +171,59 @@ export default function Dashboard() {
   const selectedUserRef = useRef(selectedUser);
   const seenMessagesRef = useRef(seenMessages);
   const unreadCountsRef = useRef(unreadCounts);
+  const viewRef = useRef({ activePage, selectedUser, mobileConversationView });
+  viewRef.current = { activePage, selectedUser, mobileConversationView };
+
+  const getVisibleConversation = () => visibleConversation(viewRef.current, {
+    visible: document.visibilityState !== "hidden",
+    desktop: window.matchMedia("(min-width: 1024px)").matches
+  });
+
+  const markRead = (id) => {
+    const next = markConversationRead(unreadCountsRef.current, id);
+    if (next === unreadCountsRef.current) return;
+    unreadCountsRef.current = next;
+    setUnreadCounts(next);
+    try { localStorage.setItem("unreadCounts", JSON.stringify(next)); } catch {}
+  };
+
+  // Keep open dashboard tabs in sync so a stale tab cannot restore read badges.
+  useEffect(() => {
+    const syncReadState = (event) => {
+      if (event.storageArea !== localStorage) return;
+      if (event.key !== null && event.key !== "seenMessages" && event.key !== "unreadCounts") return;
+      try {
+        const value = event.newValue ? JSON.parse(event.newValue) : {};
+        if (!value || typeof value !== "object" || Array.isArray(value)) return;
+        if (event.key === null || event.key === "seenMessages") {
+          seenMessagesRef.current = value;
+          setSeenMessages(value);
+        }
+        if (event.key === null || event.key === "unreadCounts") {
+          unreadCountsRef.current = value;
+          setUnreadCounts(value);
+        }
+      } catch {}
+    };
+    window.addEventListener("storage", syncReadState);
+    return () => window.removeEventListener("storage", syncReadState);
+  }, []);
+
+  // Switching back to the tab or opening a visible conversation also clears
+  // its existing badge. Merely opening the bell does not mark anything read.
+  useEffect(() => {
+    const clearVisible = () => {
+      const id = getVisibleConversation();
+      if (id) markRead(id);
+    };
+    clearVisible();
+    document.addEventListener("visibilitychange", clearVisible);
+    window.addEventListener("resize", clearVisible);
+    return () => {
+      document.removeEventListener("visibilitychange", clearVisible);
+      window.removeEventListener("resize", clearVisible);
+    };
+  }, [activePage, selectedUser, mobileConversationView]);
 
   useEffect(() => {
     selectedUserRef.current = selectedUser;
@@ -186,14 +241,6 @@ export default function Dashboard() {
   }, [selectedUser]);
 
   useEffect(() => () => summaryRequestRef.current?.abort(), []);
-
-  useEffect(() => {
-    seenMessagesRef.current = seenMessages;
-  }, [seenMessages]);
-
-  useEffect(() => {
-    unreadCountsRef.current = unreadCounts;
-  }, [unreadCounts]);
 
 
   // Reset both document and any nested scroll containers when changing sections.
@@ -354,43 +401,19 @@ export default function Dashboard() {
         setRows(data);
         setChatsError("");
 
-        let nextSeen = { ...seenMessagesRef.current };
-        let nextUnread = { ...unreadCountsRef.current };
-
-        if (!initialSeenRef.current && Object.keys(nextSeen).length === 0) {
-          data.forEach((msg) => {
-            if (msg.id) {
-              nextSeen[msg.id] = true;
-            }
-          });
-
-          initialSeenRef.current = true;
-        }
-
-        data.forEach((msg) => {
-          if (!msg?.id) return;
-
-          if (!nextSeen[msg.id]) {
-            if (
-              msg.sender === "user" &&
-              msg.conversation_id !== selectedUserRef.current
-            ) {
-              nextUnread[msg.conversation_id] =
-                (nextUnread[msg.conversation_id] || 0) + 1;
-            }
-
-            nextSeen[msg.id] = true;
-          }
-        });
-
-        setSeenMessages(nextSeen);
-        setUnreadCounts(nextUnread);
-
+        const firstSnapshot = !initialSeenRef.current && Object.keys(seenMessagesRef.current).length === 0;
+        const { seen: nextSeen, counts: nextUnread } = reconcileUnread(
+          data, seenMessagesRef.current, unreadCountsRef.current, getVisibleConversation(), firstSnapshot
+        );
+        initialSeenRef.current = true;
         seenMessagesRef.current = nextSeen;
         unreadCountsRef.current = nextUnread;
-
-        localStorage.setItem("seenMessages", JSON.stringify(nextSeen));
-        localStorage.setItem("unreadCounts", JSON.stringify(nextUnread));
+        setSeenMessages(nextSeen);
+        setUnreadCounts(nextUnread);
+        try {
+          localStorage.setItem("seenMessages", JSON.stringify(nextSeen));
+          localStorage.setItem("unreadCounts", JSON.stringify(nextUnread));
+        } catch {}
       } catch {
         if (mounted) setChatsError("Couldn’t refresh conversations. Retrying automatically.");
       } finally { loading = false; }
@@ -505,9 +528,16 @@ const totalUnread = useMemo(() => {
     if (waiting.length > 8) items.push({
       kind: "all-human", title: "View all waiting requests", subtitle: `${waiting.length} conversations need support`
     });
-    if (totalUnread > 0) items.push({
-      kind: "unread", title: `${totalUnread} unread message${totalUnread > 1 ? "s" : ""}`,
-      subtitle: "Open conversations"
+    const unreadChats = uniqueChats.filter(chat => (unreadCounts[chat.conversation_id] || 0) > 0);
+    unreadChats.slice(0, 8).forEach(chat => {
+      const count = unreadCounts[chat.conversation_id];
+      items.push({
+        kind: "unread", id: chat.conversation_id, title: chat.user_name || "Visitor",
+        subtitle: `${count} unread message${count === 1 ? "" : "s"} · Open chat`
+      });
+    });
+    if (unreadChats.length > 8) items.push({
+      kind: "all-unread", title: "View all unread chats", subtitle: `${totalUnread} unread messages`
     });
     if (pendingTopics > 0) items.push({
       kind: "knowledge", title: `${pendingTopics} topics awaiting review`,
@@ -515,7 +545,7 @@ const totalUnread = useMemo(() => {
     });
     if (!items.length) items.push({ kind: "none", title: "All caught up", subtitle: "No urgent notifications right now" });
     return items;
-  }, [uniqueChats, groupedConversations, totalUnread, pendingTopics]);
+  }, [uniqueChats, groupedConversations, unreadCounts, totalUnread, pendingTopics]);
 
   const filteredChats = useMemo(() => {
     return uniqueChats.filter((chat) => {
@@ -530,6 +560,7 @@ const totalUnread = useMemo(() => {
       );
 
       if (conversationFilter === "all") return true;
+      if (conversationFilter === "unread") return (unreadCounts[chat.conversation_id] || 0) > 0;
       if (conversationFilter === "needs-human") return status === "Needs Human";
       if (conversationFilter === "ai-active") return status === "AI Active";
       if (conversationFilter === "human-active") return status === "Human Active";
@@ -539,7 +570,7 @@ const totalUnread = useMemo(() => {
 
       return true;
     });
-  }, [uniqueChats, search, conversationFilter, groupedConversations]);
+  }, [uniqueChats, search, conversationFilter, groupedConversations, unreadCounts]);
 
   const filteredLeads = useMemo(() => {
     return uniqueChats.filter((chat) => {
@@ -795,6 +826,8 @@ const totalUnread = useMemo(() => {
   ];
 
   const openConversation = (conversationId) => {
+    markRead(conversationId);
+    if (conversationFilter === "unread") setConversationFilter("all");
     setChatFocusMode(false);
     setSelectedUser(conversationId);
     selectedUserRef.current = conversationId;
@@ -1168,6 +1201,8 @@ const totalUnread = useMemo(() => {
               <div className="relative">
                 <button
                   onClick={() => setNotificationOpen((prev) => !prev)}
+                  aria-label="Notifications"
+                  aria-expanded={notificationOpen}
                   className="relative w-12 h-12 rounded-2xl border border-white/10 bg-white/[0.04] hover:bg-white/[0.06] transition flex items-center justify-center"
                 >
                   🔔
@@ -1187,14 +1222,14 @@ const totalUnread = useMemo(() => {
 
                     <div className="p-2 space-y-2">
                       {notifications.map((item, index) => (
-                        <button key={item.id || item.kind || index} type="button" disabled={item.kind === "none"}
+                        <button key={`${item.kind}:${item.id || index}`} type="button" disabled={item.kind === "none"}
                           onClick={() => {
-                            if (item.kind === "human") openConversation(item.id);
-                            else if (item.kind === "all-human") {
-                              setConversationFilter("needs-human"); setActivePage("conversations");
-                              setMobileConversationView("list"); setNotificationOpen(false);
-                            } else if (item.kind === "unread") {
-                              setConversationFilter("all"); setActivePage("conversations");
+                            if (item.kind === "human" || item.kind === "unread") {
+                              setSearch(""); setConversationFilter("all"); openConversation(item.id);
+                            } else if (item.kind === "all-human" || item.kind === "all-unread") {
+                              setSearch("");
+                              setConversationFilter(item.kind === "all-human" ? "needs-human" : "unread");
+                              setActivePage("conversations"); setSelectedUser(null); selectedUserRef.current = null;
                               setMobileConversationView("list"); setNotificationOpen(false);
                             } else if (item.kind === "knowledge") {
                               setKnowledgeTab("pending"); setActivePage("knowledge"); setNotificationOpen(false);
