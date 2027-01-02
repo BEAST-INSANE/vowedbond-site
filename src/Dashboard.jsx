@@ -3,6 +3,7 @@ import KnowledgePanel from "./KnowledgePanel.jsx";
 import SummaryDialog from "./SummaryDialog.jsx";
 import { chatDisplayText, isLeadEvent, latestLeadContact } from "../lib/lead-events.mjs";
 import { getConversationStatus, hasHumanSupportRequest } from "../lib/conversation-state.mjs";
+import { prepareSummary, fallbackSummary } from "../lib/summary.mjs";
 
 const NAV_ITEMS = [
   { id: "dashboard", label: "Dashboard", icon: "🏠" },
@@ -153,38 +154,12 @@ function getLeadInterest(messages) {
   };
 }
 
-function generateConversationSummary(messages) {
-  const text = messages.filter(msg => !isLeadEvent(msg)).map((msg) => msg.message || "").join(" ").toLowerCase();
-
-  const topics = [];
-  if (/book|reserve|reservation|appointment/.test(text)) topics.push("reservations");
-  if (/price|cost|pricing|fee/.test(text)) topics.push("pricing");
-  if (/delivery|deliver|shipping/.test(text)) topics.push("delivery");
-  if (/veg|vegetarian|menu/.test(text)) topics.push("vegetarian options");
-  if (/open|hours|timing/.test(text)) topics.push("opening hours");
-  if (topics.length === 0) topics.push("general support");
-
-  const outcome = hasHumanSupportRequest(messages)
-    ? "Human support was requested during this conversation."
-    : "The conversation appears to have been handled by AI.";
-
-  const leadPotential =
-    topics.some((topic) =>
-      ["reservations", "pricing", "delivery", "opening hours"].includes(topic)
-    ) || /book|reserve|appointment/.test(text)
-      ? "High"
-      : "Medium";
-
-  const sentiment =
-    /thanks|thank you|great|perfect|awesome/.test(text) ? "Positive" : "Neutral";
-
-  return {
-    summary: `Customer asked about ${topics.join(", ")}. ${outcome}`,
-    topics,
-    sentiment,
-    leadPotential
-  };
-}
+// The automated tour uses only its fixed, synthetic example, never a paid AI call.
+const DEMO_SUMMARY = {
+  source: "demo",
+  summary: "Sarah asked for a Saturday table for four at 7:30 PM and vegetarian options. A staff member confirmed the reservation.",
+  topics: ["Reservations", "Vegetarian options"], sentiment: "Positive", leadPotential: "High"
+};
 
 export default function Dashboard() {
   const [rows, setRows] = useState([]);
@@ -234,6 +209,7 @@ export default function Dashboard() {
   const [summaryOpen, setSummaryOpen] = useState(false);
   const [summaryAnimating, setSummaryAnimating] = useState(false);
   const [summaryData, setSummaryData] = useState(null);
+  const [summaryLoading, setSummaryLoading] = useState(false);
   const [demoMode, setDemoMode] = useState(false);
   const [demoSummaryHighlight, setDemoSummaryHighlight] = useState(false);
   const [demoSectionIntro, setDemoSectionIntro] = useState(null);
@@ -248,6 +224,8 @@ export default function Dashboard() {
   });
 
   const chatRef = useRef(null);
+  const summaryRequestRef = useRef(null);
+  const summaryCacheRef = useRef(null);
   const initialSeenRef = useRef(false);
   const selectedUserRef = useRef(selectedUser);
   const seenMessagesRef = useRef(seenMessages);
@@ -259,6 +237,19 @@ export default function Dashboard() {
   useEffect(() => {
     selectedUserRef.current = selectedUser;
   }, [selectedUser]);
+
+  // A response for a previously selected conversation must never appear in
+  // the newly selected one. Closing or switching also cancels the browser wait.
+  useEffect(() => {
+    summaryRequestRef.current?.abort();
+    summaryRequestRef.current = null;
+    setSummaryLoading(false);
+    setSummaryOpen(false);
+    setSummaryAnimating(false);
+    setSummaryData(null);
+  }, [selectedUser]);
+
+  useEffect(() => () => summaryRequestRef.current?.abort(), []);
 
   useEffect(() => {
     seenMessagesRef.current = seenMessages;
@@ -339,6 +330,10 @@ export default function Dashboard() {
   };
 
   const forgetSession = () => {
+    summaryRequestRef.current?.abort();
+    summaryRequestRef.current = null;
+    summaryCacheRef.current = null;
+    setSummaryLoading(false);
     setAuthorized(false);
     setRows([]);
     setSelectedUser(null);
@@ -857,14 +852,62 @@ const totalUnread = useMemo(() => {
     setNotificationOpen(false);
   };
 
-  const openSummary = () => {
-    if (!conversation.length) return;
-    setSummaryData(generateConversationSummary(conversation));
-    setSummaryAnimating(true);
+  const openSummary = async () => {
+    if (!conversation.length || !selectedUser) return;
+    summaryRequestRef.current?.abort();
+    summaryRequestRef.current = null;
     setSummaryOpen(true);
+    setSummaryAnimating(true);
+    setSummaryData(null);
+    setSummaryLoading(false);
+
+    if (demoMode) {
+      const sample = fallbackSummary(prepareSummary(conversation));
+      setSummaryData(conversation.length >= 8 ? DEMO_SUMMARY : {
+        ...sample, source: "demo", summary: sample.summary.replace("AI summary is unavailable.", "Sample conversation.")
+      });
+      return;
+    }
+
+    const id = selectedUser;
+    const signature = JSON.stringify(conversation.map(({ id, sender, message }) => [id, sender, message]));
+    const cached = summaryCacheRef.current;
+    if (cached?.id === id && cached.signature === signature) {
+      setSummaryData(cached.data);
+      return;
+    }
+
+    const controller = new AbortController();
+    summaryRequestRef.current = controller;
+    setSummaryLoading(true);
+    try {
+      const response = await adminRequest("/api/summary", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ conversationId: id }), signal: controller.signal
+      });
+      const data = await response.json();
+      if (controller.signal.aborted || summaryRequestRef.current !== controller || selectedUserRef.current !== id) return;
+      if (!data || typeof data.summary !== "string" || !["ai", "fallback"].includes(data.source)) {
+        throw new Error("Invalid summary");
+      }
+      setSummaryData(data);
+      if (data.source === "ai") summaryCacheRef.current = { id, signature, data };
+    } catch {
+      if (!controller.signal.aborted && summaryRequestRef.current === controller && selectedUserRef.current === id) {
+        setSummaryData(fallbackSummary(prepareSummary(conversation)));
+      }
+    } finally {
+      if (summaryRequestRef.current === controller) {
+        summaryRequestRef.current = null;
+        setSummaryLoading(false);
+      }
+    }
   };
 
   const closeSummary = () => {
+    summaryRequestRef.current?.abort();
+    summaryRequestRef.current = null;
+    setSummaryLoading(false);
     setSummaryAnimating(false);
     setSummaryOpen(false);
     setSummaryData(null);
@@ -998,7 +1041,7 @@ const totalUnread = useMemo(() => {
     // Open the AI Summary after its button has been highlighted for four seconds.
     later(41000, () => {
       setDemoSummaryHighlight(false);
-      setSummaryData(generateConversationSummary(demoMessages));
+      setSummaryData(DEMO_SUMMARY);
       setSummaryAnimating(false);
       setSummaryOpen(true);
 
@@ -2575,8 +2618,10 @@ const totalUnread = useMemo(() => {
         open={summaryOpen}
         visible={summaryAnimating}
         data={summaryData}
+        loading={summaryLoading}
         name={selectedChat?.user_name}
         onClose={closeSummary}
+        onRetry={openSummary}
       />
     </div>
   );
