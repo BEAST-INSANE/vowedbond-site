@@ -383,21 +383,21 @@ export default function App() {
 
       <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* NAVBAR */}
-      <nav className="flex items-center justify-between py-4 overflow-visible">
+      <nav className="flex items-center justify-between gap-3 py-4 overflow-visible">
           <button
             onClick={() => scrollToSection("top")}
-            className="flex items-center gap-3 text-left"
+            className="min-w-0 text-left"
           >
             <img
-  src="/logo.png"
-  alt="Vowed Bond"
-  className="h-64 w-auto object-contain -mt-20 -mb-28"
-/>
+              src="/vowed-bond-wordmark.svg"
+              alt="Vowed Bond"
+              className="block h-auto w-48 max-w-full object-contain sm:w-60"
+            />
           </button>
 
           <button
             onClick={() => scrollToSection("contact")}
-            className="px-5 py-2.5 rounded-full bg-emerald-500 hover:bg-emerald-400 text-black font-semibold transition"
+            className="shrink-0 px-3 sm:px-5 py-2.5 rounded-full bg-emerald-500 hover:bg-emerald-400 text-black font-semibold transition"
           >
             Contact Us
           </button>
@@ -732,7 +732,7 @@ export default function App() {
         className="fixed bottom-5 sm:bottom-6 right-4 z-50 w-16 h-16 rounded-full bg-slate-900 border border-emerald-400/60 shadow-[0_0_25px_rgba(16,185,129,0.35)] flex items-center justify-center hover:scale-110 transition duration-300 overflow-hidden"
       >
         <img
-          src="/chatbot-logo.png"
+          src="/vowed-bond-chat-icon.svg"
           alt="Chat"
           className="w-14 h-14 object-contain"
         />
@@ -753,7 +753,7 @@ export default function App() {
 
               <div className="flex flex-col items-center text-center">
                 <img
-                  src="/chatbot-logo.png"
+                  src="/vowed-bond-chat-icon.svg"
                   alt="Bot"
                   className="w-20 h-20 object-contain mb-4"
                 />
@@ -834,7 +834,7 @@ export default function App() {
               <div className="px-5 py-4 border-b border-white/10 flex items-center justify-between bg-white/[0.02]">
                 <div className="flex items-center gap-3">
                   <img
-                    src="/chatbot-logo.png"
+                    src="/vowed-bond-chat-icon.svg"
                     alt="Bot"
                     className="w-12 h-12 object-contain"
                   />
@@ -904,7 +904,7 @@ export default function App() {
                             src={
                               msg.role === "human"
                                 ? "/human-logo.png"
-                                : "/chatbot-logo.png"
+                                : "/vowed-bond-chat-icon.svg"
                             }
                             alt="Avatar"
                             className="w-10 h-10 object-contain mt-1"
@@ -946,7 +946,7 @@ export default function App() {
                   <div className="flex justify-start animate-[fadeIn_0.25s_ease]">
                     <div className="flex gap-3 max-w-[90%]">
                       <img
-                        src="/chatbot-logo.png"
+                        src="/vowed-bond-chat-icon.svg"
                         alt="Bot"
                         className="w-10 h-10 object-contain mt-1"
                       />
