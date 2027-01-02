@@ -12,9 +12,10 @@
     "test:leads": "node --test tests/leads.test.mjs",
     "test:staff": "node --test tests/staff-replies.test.mjs",
     "test:summary": "node --test tests/summary-dialog.test.mjs",
-    "test": "npm run test:security && npm run test:knowledge && npm run test:visitor && npm run test:leads && npm run test:staff && npm run test:summary && npm run test:ask && npm run test:launch",
+    "test": "npm run test:security && npm run test:knowledge && npm run test:visitor && npm run test:leads && npm run test:staff && npm run test:summary && npm run test:ask && npm run test:launch && npm run test:unread",
     "test:ask": "node --test tests/ask-dashboard.test.mjs",
-    "test:launch": "node --test tests/launch-settings.test.mjs"
+    "test:launch": "node --test tests/launch-settings.test.mjs",
+    "test:unread": "node --test tests/dashboard-unread.test.mjs"
   },
   "dependencies": {
     "react-router-dom": "^6.28.0",
