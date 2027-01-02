@@ -40,6 +40,29 @@ test("analytics count real conversation states, consented contacts and UTC page 
   assert.doesNotMatch(JSON.stringify(result), /private@example|book|Please help/);
 });
 
+
+test("chat counts distinguish messages in older chats from new starts", () => {
+  const history = [
+    { id: 1, conversation_id: "old", sender: "user", message: "Hello", created_at: "2026-12-31T12:00:00Z" },
+    { id: 2, conversation_id: "old", sender: "user", message: "Back again", created_at: "2027-01-02T12:00:00Z" },
+    { id: 3, conversation_id: "old", sender: "ai", message: "Reply", created_at: "2027-02-01T12:00:00Z" },
+    { id: 4, conversation_id: "other", sender: "system", message: "HUMAN SUPPORT REQUEST", created_at: "2027-01-02T12:00:00Z" }
+  ];
+  const result = buildAnalytics({ rows: history, bounds: periodBounds("month", now) });
+  assert.equal(result.newConversations, 0); // system-only rows are not conversations
+  assert.equal(result.conversationsInPeriod, 1);
+  const oldOnly = buildAnalytics({ rows: history.slice(0, 3), bounds: periodBounds("month", now) });
+  assert.equal(oldOnly.newConversations, 0);
+  assert.equal(oldOnly.conversationsInPeriod, 1);
+  const ambiguous = localPlan("how many cchats this month");
+  assert.deepEqual(ambiguous.metrics, ["conversationsInPeriod", "newConversations"]);
+  assert.deepEqual(localPlan("How many chats had activity this month?").metrics, ["conversationsInPeriod"]);
+  assert.deepEqual(localPlan("How many active chats this month?").metrics, ["conversationsInPeriod"]);
+  assert.deepEqual(localPlan("How many new chats this month?").metrics, ["newConversations"]);
+  assert.deepEqual(localPlan("How many active chats now?").metrics, ["activeChats"]);
+  assert.match(answerAnalytics(ambiguous, oldOnly), /Conversations with messages: 1\.[\s\S]*New conversations started: 0\./);
+});
+
 test("period comparisons use the requested period and never invent missing data", () => {
   const plan = localPlan("Compare leads this month and last month");
   assert.equal(plan.period, "month");
@@ -79,6 +102,7 @@ test("AI planning only sends a redacted question and validates the returned plan
     }
   });
   assert.deepEqual(plan.metrics, ["leads"]);
+  assert.deepEqual(body.provider, { zdr: true, data_collection: "deny" });
   assert.doesNotMatch(JSON.stringify(body), /private@example|secret123/);
   assert.match(safePlanningQuestion("call +1 202 555 0198"), /number removed/);
 });
@@ -158,4 +182,11 @@ test("dashboard demo controls are gone without removing the public showcase", as
   assert.doesNotMatch(dashboard, /startDemo|demoMode|Stop Demo|AUTOMATED PRODUCT DEMO/);
   assert.match(dashboard, /Ask Vowed Bond/);
   assert.match(app, /<DashboardShowcase/);
+});
+
+test("dashboard assistant conversation is in memory only, not browser storage", async () => {
+  const panel = await readFile(new URL("../src/AskDashboard.jsx", import.meta.url), "utf8");
+  assert.doesNotMatch(panel, /localStorage|sessionStorage|indexedDB|document\.cookie/);
+  assert.match(panel, /useState\(\[\]\)/);
+  assert.match(panel, /clears on page reload/);
 });
