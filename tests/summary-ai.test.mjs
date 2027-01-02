@@ -4,7 +4,7 @@ import { prepareSummary, fallbackSummary, validateSummary } from "../lib/summary
 import { generateAiSummary } from "../lib/summary-ai.mjs";
 import { makeSession } from "../lib/security.mjs";
 import { makeLeadEvent } from "../lib/lead-events.mjs";
-import summary from "../api/summary.js";
+import summary from "../api/chats.js";
 
 const originalFetch = globalThis.fetch;
 const originalEnv = { ...process.env };
@@ -45,7 +45,7 @@ afterEach(() => {
   for (const key of Object.keys(process.env)) if (!(key in originalEnv)) delete process.env[key];
   Object.assign(process.env, originalEnv);
 });
-async function invoke({ cookie, body = { conversationId: "vb_test" }, origin = "https://example.test" } = {}) {
+async function invoke({ cookie, body = { action: "summary", conversationId: "vb_test" }, origin = "https://example.test" } = {}) {
   const result = { code: 200, headers: {}, body: null };
   const req = { method: "POST", body, headers: { host: "example.test", origin, cookie },
     socket: { remoteAddress: "127.0.0.1" } };
@@ -111,7 +111,7 @@ test("endpoint authenticates and validates before querying or calling AI", async
   assert.equal((await invoke()).code, 401);
   assert.equal((await invoke({ cookie: "vb_visitor_dev=" + makeSession("visitor").token })).code, 401);
   assert.equal((await invoke({ cookie: adminCookie(), origin: "https://other.test" })).code, 403);
-  assert.equal((await invoke({ cookie: adminCookie(), body: { conversationId: "vb_x,or=(anything)" } })).code, 400);
+  assert.equal((await invoke({ cookie: adminCookie(), body: { action: "summary", conversationId: "vb_x,or=(anything)" } })).code, 400);
   assert.equal(calls.length, 0);
 });
 test("endpoint fetches only the selected chat and returns a validated summary", async () => {

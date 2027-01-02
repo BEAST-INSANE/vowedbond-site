@@ -881,9 +881,9 @@ const totalUnread = useMemo(() => {
     summaryRequestRef.current = controller;
     setSummaryLoading(true);
     try {
-      const response = await adminRequest("/api/summary", {
+      const response = await adminRequest("/api/chats", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ conversationId: id }), signal: controller.signal
+        body: JSON.stringify({ action: "summary", conversationId: id }), signal: controller.signal
       });
       const data = await response.json();
       if (controller.signal.aborted || summaryRequestRef.current !== controller || selectedUserRef.current !== id) return;
