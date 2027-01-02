@@ -34,3 +34,14 @@ test("a closed or uninitialized summary mounts no overlay", () => {
   assert.equal(render({ open: false }), "");
   assert.equal(render({ data: null }), "");
 });
+
+test("loading and fallback explain what is happening without invented analysis", () => {
+  const loading = render({ data: null, loading: true });
+  assert.match(loading, /role="status"/);
+  assert.match(loading, /preparing a summary/);
+  const fallback = render({ data: { source: "fallback", summary: "Recent customer message: hello",
+    sentiment: "Unclear", leadPotential: "Unclear", topics: [] }, onRetry() {} });
+  assert.match(fallback, /AI unavailable/);
+  assert.match(fallback, /Not assessed/);
+  assert.match(fallback, /Try AI again/);
+});

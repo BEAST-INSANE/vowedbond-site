@@ -1,7 +1,11 @@
+import summarize from "../lib/summary-handler.mjs";
 import { method, requireAdmin } from "../lib/security.mjs";
 import { chatsRequest } from "../lib/db.mjs";
 
 export default async function handler(req, res) {
+  // Reuse this authenticated function for summaries to stay within the
+  // hosting plan's serverless-function limit.
+  if (req.method === "POST" && req.body?.action === "summary") return summarize(req, res);
   if (!method(req, res, "GET") || !requireAdmin(req, res)) return;
   try {
     // Supabase can cap a single response at 1,000 rows. Page explicitly so a
