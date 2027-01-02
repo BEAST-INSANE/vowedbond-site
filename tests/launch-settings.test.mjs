@@ -4,7 +4,7 @@ import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import { createServer } from "vite";
-import { DEFAULT_CHAT_SETTINGS, validateChatSettings, publicChatSettings, formatGreeting, contrastInk } from "../lib/chat-settings.mjs";
+import { DEFAULT_CHAT_SETTINGS, validateChatSettings, publicChatSettings, formatGreeting, contrastInk, readLegacyChatSettings } from "../lib/chat-settings.mjs";
 import { validatePreview } from "../lib/builder-preview.mjs";
 import { observeAndResolve } from "../lib/knowledge-ai.mjs";
 import { makeSession } from "../lib/security.mjs";
@@ -73,6 +73,8 @@ test("settings validate bounded fields and expose only public settings", () => {
   assert.equal(contrastInk("#ffffff"), "#000000");
   assert.equal(contrastInk("#000000"), "#ffffff");
   assert.equal(Object.hasOwn(publicChatSettings(DEFAULT_CHAT_SETTINGS), "autoLearnFAQ"), false);
+  assert.equal(readLegacyChatSettings({ getItem() { return "{bad"; } }), null);
+  assert.equal(readLegacyChatSettings({ getItem() { return JSON.stringify({ ...DEFAULT_CHAT_SETTINGS, businessName: "Previous" }); } }).businessName, "Previous");
 });
 
 test("settings require an admin and origin; save uses optimistic revision checks", async () => {
