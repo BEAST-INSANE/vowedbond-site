@@ -1,18 +1,23 @@
 import React, { useState } from "react";
+import { knowledgeCategories, canonicalCategory } from "../lib/knowledge-categories.mjs";
 
 const TABS = ["approved", "pending", "disabled"];
-const blank = () => ({ question: "", category: "General", notes: "", answer: "" });
+const blank = () => ({ question: "", category: "General Information", notes: "", answer: "" });
+const NEW_CATEGORY = "new-category";
+const CATEGORY_PREFIX = "category:";
 const button = "rounded-full border border-white/10 px-4 py-2 text-sm transition hover:bg-white/10 disabled:opacity-50";
 const input = "mt-1 w-full rounded-xl border border-white/10 bg-black/20 px-3 py-2 text-white";
 
 export default function KnowledgePanel({ rows, tab, setTab, loading, loadError, onRetry, onRow, onUnauthorized }) {
   const [editing, setEditing] = useState(null);
   const [form, setForm] = useState(blank);
+  const [customCategory, setCustomCategory] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
   function openForm(row = null) {
     setEditing(row?.id || "new");
+    setCustomCategory(false);
     setForm(row ? { question: row.question, category: row.category || "General",
       notes: row.notes || "", answer: row.answer || "" } : blank());
     setError("");
@@ -50,9 +55,11 @@ export default function KnowledgePanel({ rows, tab, setTab, loading, loadError, 
     e.preventDefault();
     if (!form.question.trim() || !form.category.trim()) return;
     act(editing === "new" ? "create" : "edit", {
-      ...(editing === "new" ? {} : { id: editing }), ...form
+      ...(editing === "new" ? {} : { id: editing }), ...form,
+      category: canonicalCategory(form.category, categories)
     });
   }
+  const categories = knowledgeCategories(rows, customCategory ? "" : form.category);
   const visible = rows.filter(row => row.status === tab);
   const groups = [...new Set(visible.map(row => row.category || "General"))];
 
@@ -72,10 +79,33 @@ export default function KnowledgePanel({ rows, tab, setTab, loading, loadError, 
           <input required maxLength={500} className={input} value={form.question}
             onChange={e => setForm({ ...form, question: e.target.value })} />
         </label>
-        <label className="block text-sm text-slate-300">Category
-          <input required maxLength={60} className={input} value={form.category}
-            onChange={e => setForm({ ...form, category: e.target.value })} />
-        </label>
+        <div>
+          <label htmlFor="knowledge-category" className="block text-sm text-slate-300">Category</label>
+          <div className="relative">
+            <select id="knowledge-category" className={input + " appearance-none pr-10 [color-scheme:dark]"}
+              value={customCategory ? NEW_CATEGORY : CATEGORY_PREFIX + form.category}
+              onChange={e => {
+                const value = e.target.value;
+                if (value === NEW_CATEGORY) {
+                  setCustomCategory(true); setForm(old => ({ ...old, category: "" }));
+                } else if (value.startsWith(CATEGORY_PREFIX)) {
+                  setCustomCategory(false);
+                  setForm(old => ({ ...old, category: value.slice(CATEGORY_PREFIX.length) }));
+                }
+              }}>
+              {categories.map(category => <option key={category} value={CATEGORY_PREFIX + category}>{category}</option>)}
+              <option value={NEW_CATEGORY}>+ Add new category…</option>
+            </select>
+            <svg aria-hidden="true" viewBox="0 0 20 20" fill="none"
+              className="pointer-events-none absolute right-3 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-400">
+              <path d="m5 7.5 5 5 5-5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </div>
+          {customCategory && <label className="mt-2 block text-sm text-slate-300">New category name
+            <input required maxLength={60} className={input} value={form.category} placeholder="e.g. Pricing"
+              onChange={e => { const value = e.target.value; setForm(old => ({ ...old, category: value })); }} />
+          </label>}
+        </div>
         <label className="block text-sm text-slate-300">Your short notes
           <textarea rows={3} maxLength={2000} className={input} value={form.notes}
             placeholder="For example: pricing depends on project scope"
