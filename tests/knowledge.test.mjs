@@ -1,3 +1,4 @@
+import { DEFAULT_CHAT_SETTINGS } from "../lib/chat-settings.mjs";
 import test, { beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -17,6 +18,7 @@ beforeEach(() => {
   topics = []; chats = []; classifications = 0; drafts = 0; failClassifier = false;
   globalThis.fetch = async (input, opt = {}) => {
     const u = new URL(input), b = opt.body ? JSON.parse(opt.body) : {};
+    if (u.pathname === "/rest/v1/vb_chat_settings") return Response.json([{ settings: DEFAULT_CHAT_SETTINGS, revision: 1, updated_at: "2027-01-01T00:00:00Z" }]);
     if (u.hostname === "openrouter.ai") {
       const sys = b.messages[0].content;
       const data = sys.includes("organize incoming customer") || sys.includes("customer-facing FAQ answer") ? JSON.parse(b.messages[1].content) : {};

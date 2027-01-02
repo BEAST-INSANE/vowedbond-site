@@ -1,3 +1,4 @@
+import { DEFAULT_CHAT_SETTINGS } from "../lib/chat-settings.mjs";
 import test, { beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import chat from "../api/chat.js";
@@ -19,6 +20,7 @@ beforeEach(() => {
   rows = []; aiMode = "ok"; failWrites = false; allowRate = true; aiCalls = 0;
   globalThis.fetch = async (input, opt = {}) => {
     const url = new URL(input);
+    if (url.pathname === "/rest/v1/vb_chat_settings") return Response.json([{ settings: DEFAULT_CHAT_SETTINGS, revision: 1, updated_at: "2027-01-01T00:00:00Z" }]);
     if (url.hostname === "openrouter.ai") {
       aiCalls++;
       if (aiMode === "network") throw new Error("network unavailable");

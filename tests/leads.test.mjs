@@ -1,3 +1,4 @@
+import { DEFAULT_CHAT_SETTINGS } from "../lib/chat-settings.mjs";
 import test, { beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import visitor from "../api/visitor.js";
@@ -22,6 +23,7 @@ beforeEach(() => {
   rows = []; sequence = 0; aiInputs = []; rateAllowed = true; pageReads = 0; claimed = new Set();
   globalThis.fetch = async (input, options = {}) => {
     const url = new URL(input);
+    if (url.pathname === "/rest/v1/vb_chat_settings") return Response.json([{ settings: DEFAULT_CHAT_SETTINGS, revision: 1, updated_at: "2027-01-01T00:00:00Z" }]);
     if (url.hostname === "openrouter.ai") {
       const body = JSON.parse(options.body); aiInputs.push(body);
       const content = body.messages[0].content.includes("organize incoming customer")

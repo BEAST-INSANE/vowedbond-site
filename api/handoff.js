@@ -1,5 +1,5 @@
 import { method, rateBucket, requireVisitor, textField, validConversationId } from "../lib/security.mjs";
-import { allowRate, chatsRequest } from "../lib/db.mjs";
+import { allowRate, chatsRequest, readChatSettings } from "../lib/db.mjs";
 
 export default async function handler(req, res) {
   if (!method(req, res, "POST")) return;
@@ -15,6 +15,8 @@ export default async function handler(req, res) {
       message: "eq.HUMAN SUPPORT REQUEST", select: "id", limit: 1
     } });
     if (existing.length) return res.status(200).json({ success: true });
+    const { settings } = await readChatSettings();
+    if (!settings.humanHandoff) return res.status(403).json({ error: "Human handoff is currently unavailable." });
     if (!(await allowRate(rateBucket(req, "handoff"), 10, 60))) {
       res.setHeader("Retry-After", "60");
       return res.status(429).json({ error: "Please try again later" });

@@ -1,5 +1,6 @@
 import { sessionConfigured, logSetupIncomplete, makeSession, method, rateBucket, readSession, setSession } from "../lib/security.mjs";
-import { allowRate, chatsRequest, dbConfigured, recordSiteView } from "../lib/db.mjs";
+import { allowRate, chatsRequest, dbConfigured, recordSiteView, readChatSettings } from "../lib/db.mjs";
+import { publicChatSettings } from "../lib/chat-settings.mjs";
 import { parseLeadEvent } from "../lib/lead-events.mjs";
 
 export default async function handler(req, res) {
@@ -9,6 +10,12 @@ export default async function handler(req, res) {
     return res.status(503).json({ error: "Chat setup is incomplete" });
   }
   try {
+    if (req.body?.action === "public-config") {
+      if (!(await allowRate(rateBucket(req, "public-config"), 300, 60)))
+        return res.status(429).json({ error: "Please try again later." });
+      const { settings } = await readChatSettings();
+      return res.status(200).json(publicChatSettings(settings));
+    }
     if (req.body?.action === "pageview") {
       if (!["home", "demo-mobile", "demo-desktop"].includes(req.body.page))
         return res.status(400).json({ error: "Invalid page" });

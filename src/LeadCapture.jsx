@@ -3,7 +3,7 @@ import { validateLeadDetails } from "../lib/lead-events.mjs";
 
 const field = "mt-1 w-full rounded-xl border border-white/15 bg-black/25 px-3 py-2 text-sm text-white outline-none focus:border-emerald-400";
 
-export default function LeadCapture({ ready, conversationId, userName, shared, onSaved, onRemoved, onSessionExpired, openRequest = 0 }) {
+export default function LeadCapture({ ready, conversationId, userName, shared, onSaved, onRemoved, onSessionExpired, openRequest = 0, collectEmails = true, collectPhones = true }) {
   const [open, setOpen] = useState(false);
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
@@ -13,13 +13,13 @@ export default function LeadCapture({ ready, conversationId, userName, shared, o
   const [error, setError] = useState("");
 
   useEffect(() => {
-    if (openRequest) { setOpen(true); setError(""); setConfirmRemove(false); }
-  }, [openRequest]);
+    if (openRequest && (collectEmails || collectPhones || shared)) { setOpen(true); setError(""); setConfirmRemove(false); }
+  }, [openRequest, collectEmails, collectPhones, shared]);
 
   async function submit(event) {
     event.preventDefault();
     if (busy || !ready) return;
-    const result = validateLeadDetails({ email, phone, consent });
+    const result = validateLeadDetails({ email: collectEmails ? email : "", phone: collectPhones ? phone : "", consent });
     if (!result.value) { setError(result.error); return; }
     setBusy(true); setError("");
     try {
@@ -57,6 +57,7 @@ export default function LeadCapture({ ready, conversationId, userName, shared, o
     finally { setBusy(false); }
   }
 
+  if (!shared && !collectEmails && !collectPhones) return null;
   return <div className="mt-3 border-t border-white/10 pt-3">
     <button type="button" onClick={() => { setOpen(value => !value); setError(""); setConfirmRemove(false); }}
       aria-expanded={open} className="text-sm font-semibold text-emerald-300 hover:text-emerald-200">
@@ -75,14 +76,14 @@ export default function LeadCapture({ ready, conversationId, userName, shared, o
     {open && <form onSubmit={submit} className="mt-2 max-h-[38dvh] space-y-3 overflow-y-auto rounded-2xl border border-white/10 bg-white/[0.03] p-3">
       <p className="text-sm text-slate-300">Tell us what you need in chat, then share an email or phone number for a follow-up.</p>
       {shared && <p className="text-xs text-slate-400">Submitting replaces the details previously shared.</p>}
-      <label className="block text-xs text-slate-300">Email (optional)
+      {collectEmails && <label className="block text-xs text-slate-300">Email (optional)
         <input className={field} type="email" autoComplete="email" maxLength={254} value={email}
           onChange={e => setEmail(e.target.value)} placeholder="you@example.com" />
-      </label>
-      <label className="block text-xs text-slate-300">Phone (optional)
+      </label>}
+      {collectPhones && <label className="block text-xs text-slate-300">Phone (optional)
         <input className={field} type="tel" autoComplete="tel" maxLength={32} value={phone}
           onChange={e => setPhone(e.target.value)} placeholder="+91 98765 43210" />
-      </label>
+      </label>}
       <label className="flex items-start gap-2 text-xs text-slate-300">
         <input type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)} className="mt-0.5 accent-emerald-500" />
         I agree to be contacted about this request.

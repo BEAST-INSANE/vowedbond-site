@@ -3,6 +3,8 @@ import DashboardShowcase from "./demo/DashboardShowcase.jsx";
 import { PUBLIC_FAQ } from "../lib/public-help.mjs";
 import { mergeStaffReplies, staffCursor, staffReplyUrl } from "../lib/staff-replies.mjs";
 import LeadCapture from "./LeadCapture.jsx";
+import AssistantBuilder from "./AssistantBuilder.jsx";
+import { DEFAULT_CHAT_SETTINGS, publicChatSettings, validatePublicChatSettings, formatGreeting, contrastInk } from "../lib/chat-settings.mjs";
 
 // The phone bezel is separate from the video: the clip keeps its native
 // aspect ratio and reaches both screen edges without letterboxing.
@@ -61,7 +63,7 @@ export default function App() {
 
   const [chatOpen, setChatOpen] = useState(false);
   const [inquiryRequest, setInquiryRequest] = useState(0);
-  const closeChat = () => { setChatOpen(false); setInquiryRequest(0); };
+  const closeChat = () => { setChatOpen(false); setInquiryRequest(0); setConfigReady(false); };
   const openInquiry = () => { setInquiryRequest(n => n + 1); setChatOpen(true); };
 
   const [userName, setUserName] = useState(
@@ -83,18 +85,7 @@ export default function App() {
 
     const saved = localStorage.getItem("vb_messages");
 
-    return saved
-      ? JSON.parse(saved)
-      : [
-          {
-            role: "bot",
-            text: "Hi! I'm Vowed Bond AI. How can I help?",
-            time: new Date().toLocaleTimeString([], {
-              hour: "2-digit",
-              minute: "2-digit"
-            })
-          }
-        ];
+    try { return saved ? JSON.parse(saved) : []; } catch { return []; }
   });
 
   const [input, setInput] = useState("");
@@ -119,12 +110,10 @@ export default function App() {
     return localStorage.getItem("conversation_id") || "";
   });
 
-  const [buildBusinessName, setBuildBusinessName] = useState("Acme Bakery");
-  const [buildBotName, setBuildBotName] = useState("Acme Assistant");
-  const [buildPrompt, setBuildPrompt] = useState(
-    "Answer customer questions, help with bookings, and guide visitors to the right information."
-  );
-  const [previewReady, setPreviewReady] = useState(false);
+  const [chatSettings, setChatSettings] = useState(() => publicChatSettings(DEFAULT_CHAT_SETTINGS));
+  const [configReady, setConfigReady] = useState(false);
+  const [configError, setConfigError] = useState(false);
+  const [configReload, setConfigReload] = useState(0);
   const [openFaq, setOpenFaq] = useState(-1);
 
   const chatRef = useRef(null);
@@ -141,15 +130,29 @@ export default function App() {
     }
   };
 
-  const businessInitials =
-    buildBusinessName
-      .trim()
-      .split(/\s+/)
-      .filter(Boolean)
-      .slice(0, 2)
-      .map((word) => word[0]?.toUpperCase())
-      .join("")
-      .slice(0, 2) || "VB";
+  // Fetch only public widget settings. Reopening picks up dashboard changes.
+  useEffect(() => {
+    const controller = new AbortController();
+    setConfigReady(false); setConfigError(false);
+    fetch("/api/visitor", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "public-config" }), signal: controller.signal
+    }).then(async response => {
+      const data = await response.json();
+      const clean = validatePublicChatSettings(data);
+      if (!response.ok || !clean) throw new Error("Chat settings unavailable");
+      if (!controller.signal.aborted) { setChatSettings(clean); setConfigReady(true); }
+    }).catch(() => { if (!controller.signal.aborted) setConfigError(true); });
+    return () => controller.abort();
+  }, [chatOpen, configReload]);
+
+  useEffect(() => {
+    if (!configReady || !userName) return;
+    setMessages(previous => previous.length ? previous : [{
+      role: "bot", text: formatGreeting(chatSettings, userName),
+      time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+    }]);
+  }, [configReady, chatSettings, userName]);
 
   // Save messages before advancing the cursor. A reload between writes can
   // replay replies, but their IDs prevent duplicates.
@@ -266,7 +269,7 @@ export default function App() {
   }, [chatOpen, visitorReady, conversationId]);
 
   const sendMessage = async () => {
-    if (!input.trim() || loading || !visitorReady) return;
+    if (!input.trim() || loading || !visitorReady || !configReady) return;
     const current = input.trim();
     const time = () => new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
     setMessages(prev => [...prev, { role: "user", text: current, time: time() }]);
@@ -296,7 +299,7 @@ export default function App() {
   };
 
   const requestHuman = async () => {
-    if (humanRequested || !visitorReady || requestingHumanRef.current) return;
+    if (humanRequested || !visitorReady || !configReady || !chatSettings.humanHandoff || requestingHumanRef.current) return;
     requestingHumanRef.current = true;
     setRequestingHuman(true);
     setHandoffError("");
@@ -512,137 +515,7 @@ export default function App() {
           <DashboardShowcase mobile={portraitShowcase} />
         </section>
 
-        {/* BUILD YOUR OWN AI ASSISTANT */}
-        <section id="builder" className="py-20 md:py-28">
-          <div className="text-center max-w-3xl mx-auto">
-            <p className="text-emerald-400 uppercase tracking-[0.16em] text-xl md:text-[22px] font-semibold">
-              Build Your Own AI Assistant
-            </p>
-
-            <h2 className="display-font mt-10 text-4xl md:text-6xl font-bold leading-tight">
-  Create And Preview
-  <br />
-  Your <span className="text-emerald-400">Assistant</span> In Seconds
-</h2>
-
-            <p className="mt-6 text-slate-300 text-base md:text-xl max-w-3xl mx-auto leading-relaxed">
-              Try creating a custom AI assistant for your business and
-  instantly preview how it could answer customer questions.
-            </p>
-          </div>
-
-          <div className="mt-14 grid gap-6 lg:grid-cols-2 items-start">
-            <div className="rounded-[2rem] border border-white/10 bg-white/[0.03] p-6 md:p-8 shadow-2xl">
-              <div className="space-y-5">
-                <div>
-                  <label className="block text-sm md:text-base font-medium text-slate-300 mb-2">
-                    Business Name
-                  </label>
-                  <input
-                    value={buildBusinessName}
-                    onChange={(e) => setBuildBusinessName(e.target.value)}
-                    className="w-full px-4 py-3 rounded-2xl bg-black/20 border border-white/10 outline-none text-white placeholder:text-slate-500 focus:border-emerald-400/60 transition"
-                    placeholder="Your business name"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-sm md:text-base font-medium text-slate-300 mb-2">
-                    Bot Name
-                  </label>
-                  <input
-                    value={buildBotName}
-                    onChange={(e) => setBuildBotName(e.target.value)}
-                    className="w-full px-4 py-3 rounded-2xl bg-black/20 border border-white/10 outline-none text-white placeholder:text-slate-500 focus:border-emerald-400/60 transition"
-                    placeholder="Your bot name"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-sm md:text-base font-medium text-slate-300 mb-2">
-                    Prompt
-                  </label>
-                  <textarea
-                    value={buildPrompt}
-                    onChange={(e) => setBuildPrompt(e.target.value)}
-                    rows={5}
-                    className="w-full px-4 py-3 rounded-2xl bg-black/20 border border-white/10 outline-none text-white placeholder:text-slate-500 resize-none focus:border-emerald-400/60 transition"
-                    placeholder="Tell the assistant what it should do"
-                  />
-                </div>
-              </div>
-
-              <div className="mt-5 rounded-2xl border border-dashed border-white/15 bg-black/10 px-5 py-5 text-center text-sm md:text-base text-slate-400">
-                Logo upload placeholder
-              </div>
-
-              <button
-                onClick={() => setPreviewReady(true)}
-                className="mt-6 w-full px-6 py-3.5 rounded-full bg-emerald-500 hover:bg-emerald-400 text-black font-semibold transition"
-              >
-                Generate Preview
-              </button>
-
-              <p className="mt-3 text-xs md:text-sm text-slate-500">
-                This section can become fully interactive later. For now, it shows the concept clearly.
-              </p>
-            </div>
-
-            <div className="rounded-[2rem] border border-emerald-500/20 bg-[#06110b] p-6 md:p-8 shadow-2xl">
-              <div className="flex items-center justify-between gap-3">
-                <p className="text-xs uppercase tracking-[0.35em] text-emerald-400 font-semibold">
-                  Live Preview
-                </p>
-
-                <span
-                  className={`text-xs px-3 py-1 rounded-full border ${
-                    previewReady
-                      ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
-                      : "border-white/10 bg-white/[0.04] text-slate-400"
-                  }`}
-                >
-                  {previewReady ? "Ready" : "Placeholder"}
-                </span>
-              </div>
-
-              <div className="mt-6 flex items-center gap-4">
-                <div className="w-14 h-14 rounded-2xl bg-emerald-500/15 border border-emerald-500/20 flex items-center justify-center text-emerald-300 font-bold">
-                  {businessInitials}
-                </div>
-
-                <div>
-                  <h3 className="text-2xl md:text-3xl font-bold display-font">
-                    {buildBotName}
-                  </h3>
-                  <p className="text-slate-400 text-sm md:text-base mt-1">
-                    For {buildBusinessName}
-                  </p>
-                </div>
-              </div>
-
-              <div className="mt-8 space-y-3">
-                <div className="rounded-2xl bg-white/[0.04] border border-white/10 px-4 py-4 text-sm md:text-base leading-relaxed text-slate-200">
-                  Hello! 👋 I&apos;m {buildBotName}. How can I help {buildBusinessName} customers today?
-                </div>
-
-                <div className="rounded-2xl bg-white/[0.04] border border-white/10 px-4 py-4 text-sm md:text-base leading-relaxed text-slate-300">
-                  Prompt: {buildPrompt}
-                </div>
-              </div>
-
-              <div className="mt-6 flex flex-wrap gap-2">
-                {["Book Appointment", "Pricing", "Opening Hours", "Talk to Human"].map((item) => (
-                  <span
-                    key={item}
-                    className="px-3 py-2 rounded-full border border-white/10 bg-white/[0.03] text-xs md:text-sm text-slate-300"
-                  >
-                    {item}
-                  </span>
-                ))}
-              </div>
-            </div>
-          </div>
-        </section>
+        <AssistantBuilder />
 
         {/* FAQ */}
         <section id="faq" className="py-20 md:py-28">
@@ -720,7 +593,7 @@ export default function App() {
             AI Customer Support For Modern Businesses
           </div>
           <div className="mt-2 text-sm md:text-base">
-            © {new Date().getFullYear()} Vowed Bond
+            <a href="/privacy" className="underline hover:text-white">Privacy notice</a> · © {new Date().getFullYear()} Vowed Bond
           </div>
         </footer>
       </div>
@@ -728,6 +601,7 @@ export default function App() {
       {/* CHAT BUTTON */}
       <button
         onClick={() => chatOpen ? closeChat() : setChatOpen(true)}
+        style={{ borderColor: chatSettings.themeColor }}
         className="fixed bottom-5 sm:bottom-6 right-4 z-50 w-16 h-16 rounded-full bg-slate-900 border border-emerald-400/60 shadow-[0_0_25px_rgba(16,185,129,0.35)] flex items-center justify-center hover:scale-110 transition duration-300 overflow-hidden"
       >
         <img
@@ -739,7 +613,7 @@ export default function App() {
 
       {/* CHAT POPUP */}
       {chatOpen && (
-        <div className="fixed bottom-24 right-2 left-2 sm:right-6 sm:left-auto w-auto sm:w-[430px] sm:max-w-[95vw] h-[620px] sm:h-[700px] max-h-[calc(100dvh-7rem)] bg-[#060816]/95 backdrop-blur-xl border border-white/10 rounded-[32px] shadow-[0_0_40px_rgba(0,0,0,0.8)] z-50 overflow-hidden flex flex-col animate-[popup_0.25s_ease]">
+        <div style={{ "--vb-chat-accent": chatSettings.themeColor, "--vb-chat-ink": contrastInk(chatSettings.themeColor) }} className="fixed bottom-24 right-2 left-2 sm:right-6 sm:left-auto w-auto sm:w-[430px] sm:max-w-[95vw] h-[620px] sm:h-[700px] max-h-[calc(100dvh-7rem)] bg-[#060816]/95 backdrop-blur-xl border border-white/10 rounded-[32px] shadow-[0_0_40px_rgba(0,0,0,0.8)] z-50 overflow-hidden flex flex-col animate-[popup_0.25s_ease]">
           {showNamePopup ? (
             <div className="flex-1 min-h-0 overflow-y-auto p-6 pt-12 relative flex flex-col">
               <button
@@ -780,8 +654,12 @@ export default function App() {
                 className="min-w-0 w-full px-5 py-4 rounded-2xl bg-white/5 border border-white/10 text-white outline-none"
               />
 
+              {configError && <button type="button" onClick={() => setConfigReload(n => n + 1)}
+                className="text-sm text-amber-200">Chat settings unavailable. Retry</button>}
+
               <button
                 id="continueBtn"
+                disabled={!configReady}
                 onClick={() => {
                   const cleaned = tempName.trim();
 
@@ -816,7 +694,7 @@ export default function App() {
                   setMessages([
                     {
                       role: "bot",
-                      text: `Hello ${cleaned}! 👋 How can I assist you today?`,
+                      text: formatGreeting(chatSettings, cleaned),
                       time: new Date().toLocaleTimeString([], {
                         hour: "2-digit",
                         minute: "2-digit"
@@ -824,7 +702,7 @@ export default function App() {
                     }
                   ]);
                 }}
-                className="bg-emerald-500 hover:bg-emerald-400 transition text-black py-4 rounded-2xl font-bold"
+                className="bg-[var(--vb-chat-accent)] text-[var(--vb-chat-ink)] transition py-4 rounded-2xl font-bold disabled:opacity-50"
               >
                 Continue
               </button>
@@ -842,7 +720,7 @@ export default function App() {
 
                   <div>
                     <h2 className="font-bold text-xl">
-                      Vowed Bond AI
+                      {chatSettings.businessName} AI
                     </h2>
 
                     <p className="text-sm text-slate-400">
@@ -919,7 +797,7 @@ export default function App() {
                           <div
                             className={`px-5 py-4 rounded-[26px] text-[15px] leading-relaxed whitespace-pre-wrap break-words ${
                               msg.role === "user"
-                                ? "bg-emerald-500 text-black rounded-br-md"
+                                ? "bg-[var(--vb-chat-accent)] text-[var(--vb-chat-ink)] rounded-br-md"
                                 : msg.role === "human"
                                 ? "bg-yellow-400 text-black rounded-bl-md"
                                 : "bg-white/10 text-white rounded-bl-md"
@@ -971,8 +849,8 @@ export default function App() {
               </div>
 
               <div className="shrink-0 max-h-[70%] overflow-y-auto p-4 border-t border-white/10 bg-white/[0.02]">
-                {visitorError && (
-                  <button type="button" onClick={reconnectVisitor} className="mb-3 text-sm text-emerald-300">
+                {(visitorError || configError) && (
+                  <button type="button" onClick={() => { reconnectVisitor(); setConfigReload(n => n + 1); }} className="mb-3 text-sm text-emerald-300">
                     Secure chat unavailable. Retry
                   </button>
                 )}
@@ -989,12 +867,12 @@ export default function App() {
                   <button
                     type="button"
                     aria-label="Send message"
-                    disabled={loading || !visitorReady}
+                    disabled={loading || !visitorReady || !configReady}
                     onClick={sendMessage}
                     className={`shrink-0 w-14 h-14 rounded-full text-black font-bold text-xl flex items-center justify-center transition ${
                       loading
                         ? "bg-emerald-700 cursor-not-allowed"
-                        : "bg-emerald-500 hover:scale-105"
+                        : "bg-[var(--vb-chat-accent)] text-[var(--vb-chat-ink)] hover:scale-105"
                     }`}
                   >
                     ➤
@@ -1016,22 +894,24 @@ export default function App() {
                   <p role="alert" className="mt-3 text-sm text-amber-200">{handoffError}</p>
                 )}
                 <div className="flex items-center justify-between gap-3 mt-3">
-                  <button
+                  {chatSettings.humanHandoff && <button
                     type="button"
                     onClick={requestHuman}
-                    disabled={humanRequested || requestingHuman || !visitorReady}
+                    disabled={humanRequested || requestingHuman || !visitorReady || !configReady}
                     className={(aiUnavailable || deliveryUncertain) && !humanRequested
                       ? "rounded-full bg-emerald-500 px-4 py-2 text-sm font-bold text-black hover:bg-emerald-400"
                       : "text-sm text-emerald-400 hover:text-emerald-300 disabled:text-gray-500"}
                   >
                     {humanRequested ? "Human support requested" : requestingHuman ? "Requesting support…" : "Talk to a human"}
-                  </button>
+                  </button>}
                   <p className="text-xs text-slate-500">Powered by Vowed Bond AI</p>
                 </div>
-                <LeadCapture ready={visitorReady} conversationId={conversationId} userName={userName}
+                <LeadCapture ready={visitorReady && configReady} conversationId={conversationId} userName={userName}
+                  collectEmails={chatSettings.collectEmails} collectPhones={chatSettings.collectPhones}
                   openRequest={inquiryRequest}
                   shared={contactShared} onSaved={() => setContactShared(true)}
                   onRemoved={() => setContactShared(false)} onSessionExpired={reconnectVisitor} />
+                <a href="/privacy" target="_blank" rel="noreferrer" className="mt-3 inline-block text-xs text-slate-400 underline">Visitor privacy</a>
               </div>
             </>
           )}

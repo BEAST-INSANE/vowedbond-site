@@ -1,3 +1,4 @@
+import { DEFAULT_CHAT_SETTINGS } from "../lib/chat-settings.mjs";
 import test, { beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { makeSession, readSession, setSession } from "../lib/security.mjs";
@@ -25,6 +26,7 @@ beforeEach(() => {
   calls = []; rateAllowed = true; dbRows = [];
   globalThis.fetch = async (input, options = {}) => {
     const url = new URL(input);
+    if (url.pathname === "/rest/v1/vb_chat_settings") return Response.json([{ settings: DEFAULT_CHAT_SETTINGS, revision: 1, updated_at: "2027-01-01T00:00:00Z" }]);
     calls.push({ url, options });
     if (url.pathname.endsWith("/rpc/vb_consume_rate_limit")) return Response.json(rateAllowed);
     if (url.pathname === "/rest/v1/vb_knowledge") return Response.json([]);
