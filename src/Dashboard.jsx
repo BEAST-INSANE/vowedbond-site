@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import KnowledgePanel from "./KnowledgePanel.jsx";
+import SummaryDialog from "./SummaryDialog.jsx";
 import { chatDisplayText, isLeadEvent, latestLeadContact } from "../lib/lead-events.mjs";
 import { getConversationStatus, hasHumanSupportRequest } from "../lib/conversation-state.mjs";
 
@@ -342,6 +343,8 @@ export default function Dashboard() {
     setRows([]);
     setSelectedUser(null);
     setSummaryData(null);
+    setSummaryOpen(false);
+    setSummaryAnimating(false);
     setPassword("");
     setReplyText("");
     selectedUserRef.current = null;
@@ -857,7 +860,14 @@ const totalUnread = useMemo(() => {
   const openSummary = () => {
     if (!conversation.length) return;
     setSummaryData(generateConversationSummary(conversation));
+    setSummaryAnimating(true);
     setSummaryOpen(true);
+  };
+
+  const closeSummary = () => {
+    setSummaryAnimating(false);
+    setSummaryOpen(false);
+    setSummaryData(null);
   };
 
   const saveSettingsNow = () => {
@@ -873,6 +883,7 @@ const totalUnread = useMemo(() => {
   const finishDemo = () => {
     clearDemoTimers();
     setSummaryOpen(false);
+    setSummaryAnimating(false);
     setSummaryData(null);
     setDemoSummaryHighlight(false);
     setDemoSectionIntro(null);
@@ -900,6 +911,7 @@ const totalUnread = useMemo(() => {
     demoModeRef.current = true;
     setDemoMode(true);
     setSummaryOpen(false);
+    setSummaryAnimating(false);
     setSummaryData(null);
     setDemoSummaryHighlight(false);
     setDemoSectionIntro(null);
@@ -2559,67 +2571,13 @@ const totalUnread = useMemo(() => {
         </div>
       </div>
 
-      {/* AI SUMMARY MODAL */}
-      {(summaryOpen || summaryAnimating) && summaryData && (
-        <div className={`fixed inset-0 z-[70] flex items-center justify-center p-4 bg-black/70 transition-opacity duration-300 ease-out ${summaryAnimating ? "opacity-100" : "opacity-0"}`}>
-          <div className={`w-full max-w-xl rounded-[32px] bg-[#0b1220] border border-white/10 shadow-[0_25px_80px_rgba(0,0,0,0.55)] overflow-hidden transition-all duration-300 ease-out transform-gpu ${summaryAnimating ? "opacity-100 scale-100 translate-y-0" : "opacity-0 scale-[0.96] translate-y-2"}`}>
-            <div className="px-5 py-4 border-b border-white/10 flex items-center justify-between">
-              <div>
-                <div className="text-xl font-bold">AI Summary</div>
-                <div className="text-sm text-slate-400">
-                  {selectedChat?.user_name || "Conversation"}
-                </div>
-              </div>
-              <button
-                onClick={() => {
-                  setSummaryAnimating(false);
-                  setTimeout(() => setSummaryOpen(false), 350);
-                }}
-                className="w-10 h-10 rounded-2xl border border-white/10 bg-white/[0.04]"
-              >
-                ×
-              </button>
-            </div>
-
-            <div className="p-5 space-y-4">
-              <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-4">
-                <div className="text-xs uppercase tracking-[0.25em] text-emerald-400">
-                  Summary
-                </div>
-                <p className="mt-2 text-slate-200 leading-relaxed">
-                  {summaryData.summary}
-                </p>
-              </div>
-
-              <div className="grid gap-3 sm:grid-cols-3">
-                <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-4">
-                  <div className="text-xs text-slate-400">Sentiment</div>
-                  <div className="mt-1 font-semibold">{summaryData.sentiment}</div>
-                </div>
-                <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-4">
-                  <div className="text-xs text-slate-400">Lead Potential</div>
-                  <div className="mt-1 font-semibold">{summaryData.leadPotential}</div>
-                </div>
-                <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-4">
-                  <div className="text-xs text-slate-400">Topics</div>
-                  <div className="mt-1 font-semibold">
-                    {summaryData.topics.join(", ")}
-                  </div>
-                </div>
-              </div>
-
-              <div className="flex justify-end">
-                <button
-                  onClick={() => setSummaryOpen(false)}
-                  className="px-5 py-3 rounded-2xl bg-emerald-500 text-black font-bold"
-                >
-                  Close
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
+      <SummaryDialog
+        open={summaryOpen}
+        visible={summaryAnimating}
+        data={summaryData}
+        name={selectedChat?.user_name}
+        onClose={closeSummary}
+      />
     </div>
   );
 }
