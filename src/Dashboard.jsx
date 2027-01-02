@@ -5,7 +5,7 @@ import AskDashboard from "./AskDashboard.jsx";
 import { chatDisplayText, isLeadEvent, latestLeadContact } from "../lib/lead-events.mjs";
 import { getConversationStatus, hasHumanSupportRequest } from "../lib/conversation-state.mjs";
 import { prepareSummary, fallbackSummary } from "../lib/summary.mjs";
-import { DEFAULT_CHAT_SETTINGS, validateChatSettings } from "../lib/chat-settings.mjs";
+import { DEFAULT_CHAT_SETTINGS, validateChatSettings, readLegacyChatSettings } from "../lib/chat-settings.mjs";
 
 const NAV_ITEMS = [
   { id: "dashboard", label: "Dashboard", icon: "🏠" },
@@ -152,6 +152,7 @@ export default function Dashboard() {
   const [summaryData, setSummaryData] = useState(null);
   const [summaryLoading, setSummaryLoading] = useState(false);
 
+  const [legacySettings] = useState(() => { try { return readLegacyChatSettings(localStorage); } catch { return null; } });
   const [settings, setSettings] = useState(DEFAULT_CHAT_SETTINGS);
   const [savedSettings, setSavedSettings] = useState(DEFAULT_CHAT_SETTINGS);
   const [settingsRevision, setSettingsRevision] = useState(null);
@@ -878,6 +879,13 @@ const totalUnread = useMemo(() => {
       setSettingsUpdatedAt(data.updatedAt || null); setSettingsNotice("Saved to the website.");
     } catch (error) { setSettingsError(error.message || "Settings could not be saved."); }
     finally { setSettingsBusy(false); }
+  };
+  const importLegacySettings = () => {
+    if (!legacySettings || !settingsRevision || settingsBusy) return;
+    if (JSON.stringify(settings) !== JSON.stringify(savedSettings) &&
+        !window.confirm("Replace your unsaved draft with this browser's previous settings?")) return;
+    setSettings(legacySettings); setSettingsError("");
+    setSettingsNotice("Imported into the draft. Review it, then select Save Changes to publish.");
   };
   const reloadSettings = () => {
     if (JSON.stringify(settings) !== JSON.stringify(savedSettings) &&
@@ -2165,6 +2173,9 @@ const totalUnread = useMemo(() => {
                     </button>
                     <button type="button" onClick={reloadSettings} disabled={settingsBusy}
                       className="mt-3 w-full text-sm text-slate-300 underline disabled:opacity-50">Reload saved settings</button>
+                    {legacySettings && <button type="button" onClick={importLegacySettings}
+                      disabled={settingsBusy || !settingsRevision}
+                      className="mt-3 w-full text-sm text-slate-300 underline disabled:opacity-50">Import this browser’s previous settings</button>}
                   </div>
                 </div>
               </div>
