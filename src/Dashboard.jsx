@@ -2114,7 +2114,7 @@ const totalUnread = useMemo(() => {
                             }`}
                           >
                             <div
-                              className={`max-w-[85%] px-5 py-4 rounded-[28px] text-[15px] leading-relaxed shadow-lg ${
+                              className={`min-w-0 max-w-[85%] px-5 py-4 rounded-[28px] text-[15px] leading-relaxed whitespace-pre-wrap break-words shadow-lg ${
                                 msg.sender === "user"
                                   ? "bg-emerald-500 text-black rounded-br-md"
                                   : msg.sender === "admin"
