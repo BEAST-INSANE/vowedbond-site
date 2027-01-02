@@ -5,6 +5,7 @@ import AskDashboard from "./AskDashboard.jsx";
 import { chatDisplayText, isLeadEvent, latestLeadContact } from "../lib/lead-events.mjs";
 import { getConversationStatus, hasHumanSupportRequest } from "../lib/conversation-state.mjs";
 import { prepareSummary, fallbackSummary } from "../lib/summary.mjs";
+import { DEFAULT_CHAT_SETTINGS, validateChatSettings } from "../lib/chat-settings.mjs";
 
 const NAV_ITEMS = [
   { id: "dashboard", label: "Dashboard", icon: "🏠" },
@@ -55,15 +56,7 @@ const LEAD_FILTERS = [
 ];
 
 
-const DEFAULT_SETTINGS = {
-  businessName: "Vowed Bond",
-  greetingMessage: "Hey! How can I help your customers today?",
-  themeColor: "#22d3ee",
-  collectEmails: true,
-  collectPhones: true,
-  humanHandoff: true,
-  autoLearnFAQ: true
-};
+
 
 function formatTime(dateValue) {
   try {
@@ -159,14 +152,14 @@ export default function Dashboard() {
   const [summaryData, setSummaryData] = useState(null);
   const [summaryLoading, setSummaryLoading] = useState(false);
 
-  const [settings, setSettings] = useState(() => {
-    try {
-      const saved = localStorage.getItem("vowedBondDashboardSettings");
-      return saved ? JSON.parse(saved) : DEFAULT_SETTINGS;
-    } catch {
-      return DEFAULT_SETTINGS;
-    }
-  });
+  const [settings, setSettings] = useState(DEFAULT_CHAT_SETTINGS);
+  const [savedSettings, setSavedSettings] = useState(DEFAULT_CHAT_SETTINGS);
+  const [settingsRevision, setSettingsRevision] = useState(null);
+  const [settingsUpdatedAt, setSettingsUpdatedAt] = useState(null);
+  const [settingsReload, setSettingsReload] = useState(0);
+  const [settingsBusy, setSettingsBusy] = useState(false);
+  const [settingsError, setSettingsError] = useState("");
+  const [settingsNotice, setSettingsNotice] = useState("");
 
   const chatRef = useRef(null);
   const summaryRequestRef = useRef(null);
@@ -225,9 +218,31 @@ export default function Dashboard() {
     return () => window.cancelAnimationFrame(frame);
   }, [activePage]);
 
+  // Settings are shared with the website and only loaded from the signed-in API.
   useEffect(() => {
-    localStorage.setItem("vowedBondDashboardSettings", JSON.stringify(settings));
-  }, [settings]);
+    if (!authorized) {
+      setSettings(DEFAULT_CHAT_SETTINGS); setSavedSettings(DEFAULT_CHAT_SETTINGS);
+      setSettingsRevision(null); setSettingsUpdatedAt(null); setSettingsError(""); setSettingsNotice("");
+      return;
+    }
+    const controller = new AbortController();
+    setSettingsBusy(true); setSettingsError(""); setSettingsNotice("");
+    fetch("/api/chats", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "settings", operation: "read" }), signal: controller.signal
+    }).then(async response => {
+      if (response.status === 401) { setAuthorized(false); return; }
+      const data = await response.json();
+      const clean = validateChatSettings(data.settings);
+      if (!response.ok || !clean || !Number.isSafeInteger(data.revision)) throw new Error("Settings could not be loaded.");
+      if (controller.signal.aborted) return;
+      setSettings(clean); setSavedSettings(clean); setSettingsRevision(data.revision);
+      setSettingsUpdatedAt(data.updatedAt || null);
+    }).catch(error => {
+      if (!controller.signal.aborted) { setSettingsRevision(null); setSettingsError(error.message || "Settings could not be loaded."); }
+    }).finally(() => { if (!controller.signal.aborted) setSettingsBusy(false); });
+    return () => controller.abort();
+  }, [authorized, settingsReload]);
 
   // Restore only a server-verified, HttpOnly session.
   useEffect(() => {
@@ -842,9 +857,32 @@ const totalUnread = useMemo(() => {
     setSummaryData(null);
   };
 
-  const saveSettingsNow = () => {
-    localStorage.setItem("vowedBondDashboardSettings", JSON.stringify(settings));
-    alert("Settings saved locally.");
+  const saveSettingsNow = async () => {
+    const clean = validateChatSettings(settings);
+    if (!clean || !settingsRevision || settingsBusy) {
+      setSettingsError("Check the business name, greeting and color before saving.");
+      return;
+    }
+    setSettingsBusy(true); setSettingsError(""); setSettingsNotice("");
+    try {
+      const response = await fetch("/api/chats", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "settings", operation: "save", settings: clean, revision: settingsRevision })
+      });
+      if (response.status === 401) { forgetSession(); return; }
+      const data = await response.json();
+      const saved = validateChatSettings(data.settings);
+      if (!response.ok || !saved || !Number.isSafeInteger(data.revision))
+        throw new Error(data.error || "Settings could not be saved.");
+      setSettings(saved); setSavedSettings(saved); setSettingsRevision(data.revision);
+      setSettingsUpdatedAt(data.updatedAt || null); setSettingsNotice("Saved to the website.");
+    } catch (error) { setSettingsError(error.message || "Settings could not be saved."); }
+    finally { setSettingsBusy(false); }
+  };
+  const reloadSettings = () => {
+    if (JSON.stringify(settings) !== JSON.stringify(savedSettings) &&
+        !window.confirm("Discard unsaved settings and reload the saved version?")) return;
+    setSettingsReload(n => n + 1);
   };
 
 
@@ -1958,6 +1996,7 @@ const totalUnread = useMemo(() => {
                           Business Name
                         </label>
                         <input
+                          maxLength={60}
                           value={settings.businessName}
                           onChange={(e) =>
                             setSettings((prev) => ({
@@ -1975,6 +2014,7 @@ const totalUnread = useMemo(() => {
                         </label>
                         <textarea
                           rows={4}
+                          maxLength={280}
                           value={settings.greetingMessage}
                           onChange={(e) =>
                             setSettings((prev) => ({
@@ -2003,7 +2043,7 @@ const totalUnread = useMemo(() => {
                             className="w-16 h-12 rounded-2xl bg-transparent border border-white/10 p-1"
                           />
                           <div className="text-sm text-slate-400">
-                            Accent color for buttons, badges, and highlights
+                            Accent color for the website chat widget
                           </div>
                         </div>
                       </div>
@@ -2106,23 +2146,25 @@ const totalUnread = useMemo(() => {
                       <div className="flex items-center justify-between rounded-2xl border border-white/10 bg-white/[0.03] px-4 py-3">
                         <span className="text-slate-400">Last Update</span>
                         <span className="font-semibold text-white">
-                          Auto-save
+                          {settingsUpdatedAt ? new Date(settingsUpdatedAt).toLocaleString() : "Not loaded"}
                         </span>
                       </div>
                       <div className="flex items-center justify-between rounded-2xl border border-white/10 bg-white/[0.03] px-4 py-3">
                         <span className="text-slate-400">Status</span>
                         <span className="font-semibold text-emerald-300">
-                          Healthy
+                          {settingsRevision ? "Settings connected" : settingsBusy ? "Loading…" : "Unavailable"}
                         </span>
                       </div>
                     </div>
 
-                    <button
-                      onClick={saveSettingsNow}
-                      className="mt-5 w-full px-5 py-4 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-black font-bold transition"
-                    >
-                      Save Changes
+                    {settingsError && <p role="alert" className="mt-3 text-sm text-amber-200">{settingsError}</p>}
+                    {settingsNotice && <p role="status" className="mt-3 text-sm text-emerald-300">{settingsNotice}</p>}
+                    <button type="button" onClick={saveSettingsNow} disabled={settingsBusy || !settingsRevision}
+                      className="mt-5 w-full px-5 py-4 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-black font-bold transition disabled:opacity-50">
+                      {settingsBusy ? "Working…" : "Save Changes"}
                     </button>
+                    <button type="button" onClick={reloadSettings} disabled={settingsBusy}
+                      className="mt-3 w-full text-sm text-slate-300 underline disabled:opacity-50">Reload saved settings</button>
                   </div>
                 </div>
               </div>

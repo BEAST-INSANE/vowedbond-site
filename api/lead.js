@@ -1,6 +1,6 @@
 import { createHmac } from "node:crypto";
 import { method, rateBucket, requireVisitor, textField, validConversationId } from "../lib/security.mjs";
-import { allowRate, chatsRequest } from "../lib/db.mjs";
+import { allowRate, chatsRequest, readChatSettings } from "../lib/db.mjs";
 import { makeLeadEvent, parseLeadEvent, validateLeadDetails } from "../lib/lead-events.mjs";
 
 export default async function handler(req, res) {
@@ -20,6 +20,11 @@ export default async function handler(req, res) {
       action === "remove" ? 60 : 10, windowSeconds))) {
       res.setHeader("Retry-After", String(windowSeconds));
       return res.status(429).json({ error: "Please try again later." });
+    }
+    if (action === "save") {
+      const { settings } = await readChatSettings();
+      if ((!settings.collectEmails && result.value.email) || (!settings.collectPhones && result.value.phone))
+        return res.status(403).json({ error: "That contact method is currently unavailable." });
     }
     if (action === "remove") {
       await chatsRequest({ method: "DELETE", query: {
