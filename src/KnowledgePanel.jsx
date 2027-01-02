@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import BulkKnowledgeDraft from "./BulkKnowledgeDraft.jsx";
 import { knowledgeCategories, canonicalCategory } from "../lib/knowledge-categories.mjs";
 
 const TABS = ["approved", "pending", "disabled"];
@@ -12,6 +13,7 @@ export default function KnowledgePanel({ rows, tab, setTab, loading, loadError, 
   const [editing, setEditing] = useState(null);
   const [form, setForm] = useState(blank);
   const [customCategory, setCustomCategory] = useState(false);
+  const [bulkOpen, setBulkOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -70,9 +72,15 @@ export default function KnowledgePanel({ rows, tab, setTab, loading, loadError, 
           <h2 className="font-semibold text-lg">AI Knowledge Base</h2>
           <p className="text-sm text-slate-400">Similar customer questions are grouped automatically. Give the AI short notes, then review its draft.</p>
         </div>
-        <button type="button" className="rounded-full bg-emerald-500 px-4 py-2 text-sm text-black hover:bg-emerald-400"
-          disabled={busy || loading} onClick={() => openForm()}>Add topic manually</button>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className={button} disabled={busy || loading || bulkOpen || editing !== null}
+            onClick={() => setBulkOpen(true)}>Bulk draft FAQs</button>
+          <button type="button" className="rounded-full bg-emerald-500 px-4 py-2 text-sm text-black hover:bg-emerald-400"
+            disabled={busy || loading || bulkOpen} onClick={() => openForm()}>Add topic manually</button>
+        </div>
       </div>
+      {bulkOpen && <BulkKnowledgeDraft rows={rows} onRow={onRow} onUnauthorized={onUnauthorized}
+        onClose={() => setBulkOpen(false)} onRefresh={onRetry} />}
       {editing !== null && <form onSubmit={submit} className="mt-5 space-y-3 rounded-2xl border border-white/10 bg-black/20 p-4">
         <h3 className="font-semibold">{editing === "new" ? "New topic" : "Teach the AI"}</h3>
         <label className="block text-sm text-slate-300">Question
@@ -152,14 +160,14 @@ export default function KnowledgePanel({ rows, tab, setTab, loading, loadError, 
                   <ul className="mt-2 list-disc pl-5">{row.examples.map((x, i) => <li key={i}>{x}</li>)}</ul>
                 </details>}
                 <div className="mt-4 flex flex-wrap gap-2">
-                  <button type="button" className={button} disabled={busy} onClick={() => openForm(row)}>{row.status === "pending" ? "Teach AI" : "Edit"}</button>
+                  <button type="button" className={button} disabled={busy || bulkOpen} onClick={() => openForm(row)}>{row.status === "pending" ? "Teach AI" : "Edit"}</button>
                   {row.status === "pending" && <>
                     <button type="button" className="rounded-full bg-emerald-500 px-4 py-2 text-sm text-black disabled:opacity-50"
-                      disabled={busy || !row.answer?.trim()} onClick={() => act("approve", { id: row.id })}>Approve</button>
-                    <button type="button" className={button} disabled={busy} onClick={() => act("reject", { id: row.id })}>Reject</button>
+                      disabled={busy || bulkOpen || !row.answer?.trim()} onClick={() => act("approve", { id: row.id })}>Approve</button>
+                    <button type="button" className={button} disabled={busy || bulkOpen} onClick={() => act("reject", { id: row.id })}>Reject</button>
                   </>}
-                  {row.status === "approved" && <button type="button" className={button} disabled={busy} onClick={() => act("disable", { id: row.id })}>Disable</button>}
-                  {row.status === "disabled" && <button type="button" className={button} disabled={busy} onClick={() => act("restore", { id: row.id })}>Restore to review</button>}
+                  {row.status === "approved" && <button type="button" className={button} disabled={busy || bulkOpen} onClick={() => act("disable", { id: row.id })}>Disable</button>}
+                  {row.status === "disabled" && <button type="button" className={button} disabled={busy || bulkOpen} onClick={() => act("restore", { id: row.id })}>Restore to review</button>}
                 </div>
               </article>)}
             </div>

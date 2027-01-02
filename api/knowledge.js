@@ -2,6 +2,7 @@ import { method, requireAdmin, rateBucket } from "../lib/security.mjs";
 import { allowRate, dbConfigured, knowledgeRequest, listKnowledge } from "../lib/db.mjs";
 import { knowledgeFields, validKnowledgeId } from "../lib/knowledge.mjs";
 import { draftKnowledge } from "../lib/knowledge-ai.mjs";
+import { bulkDraftHandler } from "../lib/knowledge-bulk-handler.mjs";
 
 const fields = "id,question,category,notes,answer,status,examples,seen_count,last_seen_at,created_at,updated_at";
 
@@ -12,6 +13,7 @@ export default async function handler(req, res) {
   try {
     if (allowed === "GET") return res.status(200).json(await listKnowledge({ fields }));
     const { action, id, notes, question } = req.body || {};
+    if (action === "bulk-draft") return await bulkDraftHandler(req, res);
     if (action === "draft") {
       if (typeof notes !== "string" || !notes.trim() || notes.length > 2000)
         return res.status(400).json({ error: "Add a short answer or notes first." });
