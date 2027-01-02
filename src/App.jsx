@@ -714,14 +714,13 @@ export default function App() {
         </section>
 
         <footer className="py-10 border-t border-white/10 text-center text-sm text-slate-500">
-          <div className="display-font text-white font-bold text-lg md:text-xl">
-            Vowed Bond
-          </div>
+          <img src="/vowed-bond-wordmark.svg" alt="Vowed Bond"
+            className="mx-auto block h-auto w-40 sm:w-44" />
           <div className="mt-2 text-sm md:text-base">
             AI Customer Support For Modern Businesses
           </div>
           <div className="mt-2 text-sm md:text-base">
-            © 2026 Vowed Bond
+            © {new Date().getFullYear()} Vowed Bond
           </div>
         </footer>
       </div>
@@ -740,9 +739,9 @@ export default function App() {
 
       {/* CHAT POPUP */}
       {chatOpen && (
-        <div className="fixed bottom-24 right-2 left-2 sm:bottom-24 sm:right-6 sm:left-auto w-auto sm:w-[430px] max-w-[95vw] h-[620px] sm:h-[700px] max-h-[calc(100dvh-7rem)] bg-[#060816]/95 backdrop-blur-xl border border-white/10 rounded-[32px] shadow-[0_0_40px_rgba(0,0,0,0.8)] z-50 overflow-hidden flex flex-col animate-[popup_0.25s_ease]">
+        <div className="fixed bottom-24 right-2 left-2 sm:right-6 sm:left-auto w-auto sm:w-[430px] sm:max-w-[95vw] h-[620px] sm:h-[700px] max-h-[calc(100dvh-7rem)] bg-[#060816]/95 backdrop-blur-xl border border-white/10 rounded-[32px] shadow-[0_0_40px_rgba(0,0,0,0.8)] z-50 overflow-hidden flex flex-col animate-[popup_0.25s_ease]">
           {showNamePopup ? (
-            <div className="flex-1 flex flex-col justify-center p-6 pt-2 gap-4 relative">
+            <div className="flex-1 min-h-0 overflow-y-auto p-6 pt-12 relative flex flex-col">
               <button
                 onClick={closeChat}
                 aria-label="Close chat"
@@ -751,6 +750,7 @@ export default function App() {
                 ×
               </button>
 
+              <div className="my-auto shrink-0 flex flex-col gap-4">
               <div className="flex flex-col items-center text-center">
                 <img
                   src="/vowed-bond-chat-icon.svg"
@@ -777,7 +777,7 @@ export default function App() {
                   }
                 }}
                 placeholder="Your name"
-                className="px-5 py-4 rounded-2xl bg-white/5 border border-white/10 text-white outline-none"
+                className="min-w-0 w-full px-5 py-4 rounded-2xl bg-white/5 border border-white/10 text-white outline-none"
               />
 
               <button
@@ -828,6 +828,7 @@ export default function App() {
               >
                 Continue
               </button>
+              </div>
             </div>
           ) : (
             <>
@@ -893,7 +894,7 @@ export default function App() {
                       }`}
                     >
                       <div
-                        className={`flex gap-3 max-w-[90%] ${
+                        className={`flex gap-3 min-w-0 max-w-[90%] ${
                           msg.role === "user"
                             ? "flex-row-reverse"
                             : ""
@@ -907,16 +908,16 @@ export default function App() {
                                 : "/vowed-bond-chat-icon.svg"
                             }
                             alt="Avatar"
-                            className="w-10 h-10 object-contain mt-1"
+                            className="w-10 h-10 shrink-0 object-contain mt-1"
                           />
                         )}
 
-                        <div>
+                        <div className="min-w-0">
                           {msg.source === "public_help" && (
                             <p className="mb-1 text-xs text-emerald-300">Vowed Bond quick help</p>
                           )}
                           <div
-                            className={`px-5 py-4 rounded-[26px] text-[15px] leading-relaxed ${
+                            className={`px-5 py-4 rounded-[26px] text-[15px] leading-relaxed whitespace-pre-wrap break-words ${
                               msg.role === "user"
                                 ? "bg-emerald-500 text-black rounded-br-md"
                                 : msg.role === "human"
@@ -944,11 +945,11 @@ export default function App() {
 
                 {loading && (
                   <div className="flex justify-start animate-[fadeIn_0.25s_ease]">
-                    <div className="flex gap-3 max-w-[90%]">
+                    <div className="flex gap-3 min-w-0 max-w-[90%]">
                       <img
                         src="/vowed-bond-chat-icon.svg"
                         alt="Bot"
-                        className="w-10 h-10 object-contain mt-1"
+                        className="w-10 h-10 shrink-0 object-contain mt-1"
                       />
 
                       <div className="bg-white/10 text-white rounded-[26px] rounded-bl-md px-5 py-4 flex items-center gap-1">
@@ -975,14 +976,14 @@ export default function App() {
                     Secure chat unavailable. Retry
                   </button>
                 )}
-                <div className="flex items-center gap-3">
+                <div className="flex items-center gap-3 min-w-0">
                   <input
                     ref={inputRef}
                     value={input}
                     onKeyDown={handleKeyDown}
                     onChange={(e) => setInput(e.target.value)}
                     placeholder="Type your message..."
-                    className="flex-1 px-5 py-4 rounded-full bg-white/5 border border-white/10 text-white outline-none"
+                    className="flex-1 min-w-0 w-full px-4 sm:px-5 py-4 rounded-full bg-white/5 border border-white/10 text-white outline-none"
                   />
 
                   <button
@@ -990,7 +991,7 @@ export default function App() {
                     aria-label="Send message"
                     disabled={loading || !visitorReady}
                     onClick={sendMessage}
-                    className={`w-14 h-14 rounded-full text-black font-bold text-xl flex items-center justify-center transition ${
+                    className={`shrink-0 w-14 h-14 rounded-full text-black font-bold text-xl flex items-center justify-center transition ${
                       loading
                         ? "bg-emerald-700 cursor-not-allowed"
                         : "bg-emerald-500 hover:scale-105"
