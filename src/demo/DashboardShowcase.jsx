@@ -39,7 +39,7 @@ function ShowcaseVideo({ mobile }) {
   }, [visible, reducedMotion, mobile]);
 
   const className = "block w-full h-auto";
-  return <div ref={container}>
+  return <div ref={container} className="relative">
     {reducedMotion ? (
       <img className={className} src={asset.poster} width={asset.width} height={asset.height}
         alt="Illustrated Vowed Bond dashboard overview with sample data" />
@@ -49,6 +49,13 @@ function ShowcaseVideo({ mobile }) {
         aria-label="Illustrated Vowed Bond dashboard showcase using sample data">
         <source src={asset.src} type="video/mp4" />
       </video>
+    )}
+    {!mobile && (
+      // The illustrated desktop video has a fixed logo slot. Keep its branding
+      // sharp at every display size, including the reduced-motion poster.
+      <span aria-hidden="true" className="pointer-events-none absolute left-[2.42%] top-[3.75%] w-[14.844%] bg-[#0d1727]">
+        <img src="/vowed-bond-wordmark.svg" alt="" width="343" height="72" className="block h-auto w-full" />
+      </span>
     )}
   </div>;
 }
