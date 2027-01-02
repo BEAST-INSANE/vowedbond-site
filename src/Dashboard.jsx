@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import KnowledgePanel from "./KnowledgePanel.jsx";
 import SummaryDialog from "./SummaryDialog.jsx";
+import AskDashboard from "./AskDashboard.jsx";
 import { chatDisplayText, isLeadEvent, latestLeadContact } from "../lib/lead-events.mjs";
 import { getConversationStatus, hasHumanSupportRequest } from "../lib/conversation-state.mjs";
 import { prepareSummary, fallbackSummary } from "../lib/summary.mjs";
@@ -53,54 +54,6 @@ const LEAD_FILTERS = [
   { id: "low", label: "Low Interest" }
 ];
 
-const KNOWLEDGE_GROUPS = {
-  approved: [
-    {
-      title: "Reservations",
-      count: 31,
-      sample: "Customers ask about booking tables and availability."
-    },
-    {
-      title: "Delivery",
-      count: 24,
-      sample: "Questions about delivery area, timings, and cost."
-    },
-    {
-      title: "Opening Hours",
-      count: 17,
-      sample: "Common question about when the business is open."
-    },
-    {
-      title: "Pricing",
-      count: 12,
-      sample: "Visitors want a quick answer about rates and plans."
-    }
-  ],
-  pending: [
-    {
-      title: "Vegetarian Options",
-      count: 8,
-      sample: "AI detected repeated questions about veg menu items."
-    },
-    {
-      title: "Membership Plans",
-      count: 6,
-      sample: "Potential FAQ from repeated interest in plans."
-    },
-    {
-      title: "Discounts",
-      count: 4,
-      sample: "Users keep asking about offers and promo codes."
-    }
-  ],
-  disabled: [
-    {
-      title: "Old Pricing",
-      count: 2,
-      sample: "Archived after the business updated its prices."
-    }
-  ]
-};
 
 const DEFAULT_SETTINGS = {
   businessName: "Vowed Bond",
@@ -154,12 +107,6 @@ function getLeadInterest(messages) {
   };
 }
 
-// The automated tour uses only its fixed, synthetic example, never a paid AI call.
-const DEMO_SUMMARY = {
-  source: "demo",
-  summary: "Sarah asked for a Saturday table for four at 7:30 PM and vegetarian options. A staff member confirmed the reservation.",
-  topics: ["Reservations", "Vegetarian options"], sentiment: "Positive", leadPotential: "High"
-};
 
 export default function Dashboard() {
   const [rows, setRows] = useState([]);
@@ -205,14 +152,12 @@ export default function Dashboard() {
   });
 
   const [notificationOpen, setNotificationOpen] = useState(false);
+  const [askOpen, setAskOpen] = useState(false);
   const [chatsError, setChatsError] = useState("");
   const [summaryOpen, setSummaryOpen] = useState(false);
   const [summaryAnimating, setSummaryAnimating] = useState(false);
   const [summaryData, setSummaryData] = useState(null);
   const [summaryLoading, setSummaryLoading] = useState(false);
-  const [demoMode, setDemoMode] = useState(false);
-  const [demoSummaryHighlight, setDemoSummaryHighlight] = useState(false);
-  const [demoSectionIntro, setDemoSectionIntro] = useState(null);
 
   const [settings, setSettings] = useState(() => {
     try {
@@ -230,9 +175,6 @@ export default function Dashboard() {
   const selectedUserRef = useRef(selectedUser);
   const seenMessagesRef = useRef(seenMessages);
   const unreadCountsRef = useRef(unreadCounts);
-  const demoModeRef = useRef(false);
-  const demoTimersRef = useRef([]);
-  const demoOriginalRowsRef = useRef(null);
 
   useEffect(() => {
     selectedUserRef.current = selectedUser;
@@ -259,9 +201,6 @@ export default function Dashboard() {
     unreadCountsRef.current = unreadCounts;
   }, [unreadCounts]);
 
-  useEffect(() => {
-    demoModeRef.current = demoMode;
-  }, [demoMode]);
 
   // Reset both document and any nested scroll containers when changing sections.
   // Mobile browsers can keep scroll on the document or a nested panel depending
@@ -300,7 +239,7 @@ export default function Dashboard() {
     return () => { active = false; };
   }, []);
 
-  // Load only through the authenticated server route. Demo rows stay separate.
+  // Load knowledge only through the authenticated server route.
   useEffect(() => {
     if (!authorized) {
       setKnowledgeRows([]);
@@ -341,13 +280,10 @@ export default function Dashboard() {
     setSummaryOpen(false);
     setSummaryAnimating(false);
     setPassword("");
+    setAskOpen(false);
     setReplyText("");
     selectedUserRef.current = null;
     setChatsError("");
-    demoOriginalRowsRef.current = null;
-    demoModeRef.current = false;
-    setDemoMode(false);
-    clearDemoTimers();
   };
 
   const adminRequest = async (url, options) => {
@@ -390,7 +326,7 @@ export default function Dashboard() {
     let mounted = true, loading = false;
 
     const loadChats = async () => {
-      if (demoModeRef.current || loading) return;
+      if (loading) return;
       loading = true;
       try {
         const res = await adminRequest("/api/chats");
@@ -536,8 +472,8 @@ const totalUnread = useMemo(() => {
     }).length;
   }, [uniqueChats, groupedConversations]);
 
-  const approvedTopics = demoMode ? KNOWLEDGE_GROUPS.approved.length : knowledgeRows.filter(row => row.status === "approved").length;
-  const pendingTopics = demoMode ? KNOWLEDGE_GROUPS.pending.length : knowledgeRows.filter(row => row.status === "pending").length;
+  const approvedTopics = knowledgeRows.filter(row => row.status === "approved").length;
+  const pendingTopics = knowledgeRows.filter(row => row.status === "pending").length;
 
   const notificationCount = totalUnread + humanRequestsCount + pendingTopics;
 
@@ -861,13 +797,6 @@ const totalUnread = useMemo(() => {
     setSummaryData(null);
     setSummaryLoading(false);
 
-    if (demoMode) {
-      const sample = fallbackSummary(prepareSummary(conversation));
-      setSummaryData(conversation.length >= 8 ? DEMO_SUMMARY : {
-        ...sample, source: "demo", summary: sample.summary.replace("AI summary is unavailable.", "Sample conversation.")
-      });
-      return;
-    }
 
     const id = selectedUser;
     const signature = JSON.stringify(conversation.map(({ id, sender, message }) => [id, sender, message]));
@@ -918,227 +847,6 @@ const totalUnread = useMemo(() => {
     alert("Settings saved locally.");
   };
 
-  const clearDemoTimers = () => {
-    demoTimersRef.current.forEach((timer) => clearTimeout(timer));
-    demoTimersRef.current = [];
-  };
-
-  const finishDemo = () => {
-    clearDemoTimers();
-    setSummaryOpen(false);
-    setSummaryAnimating(false);
-    setSummaryData(null);
-    setDemoSummaryHighlight(false);
-    setDemoSectionIntro(null);
-    setSelectedUser(null);
-    selectedUserRef.current = null;
-    setMobileConversationView("list");
-    setChatFocusMode(false);
-    setActivePage("dashboard");
-    if (demoOriginalRowsRef.current) {
-      setRows(demoOriginalRowsRef.current);
-    }
-    demoOriginalRowsRef.current = null;
-    setDemoMode(false);
-    demoModeRef.current = false;
-  };
-
-  const startDemo = () => {
-    if (demoModeRef.current) {
-      finishDemo();
-      return;
-    }
-
-    clearDemoTimers();
-    demoOriginalRowsRef.current = rows;
-    demoModeRef.current = true;
-    setDemoMode(true);
-    setSummaryOpen(false);
-    setSummaryAnimating(false);
-    setSummaryData(null);
-    setDemoSummaryHighlight(false);
-    setDemoSectionIntro(null);
-    setNotificationOpen(false);
-    setMobileSidebarOpen(false);
-    setChatFocusMode(false);
-    setMobileConversationView("list");
-    setSelectedUser(null);
-    selectedUserRef.current = null;
-    setActivePage("dashboard");
-
-    const conversationId = "demo-conversation";
-    const base = Date.now();
-    const demoMessages = [
-      { id: "demo-1", conversation_id: conversationId, user_name: "Sarah Mitchell", sender: "user", message: "Hi! I'd like to book a table for Saturday evening.", created_at: new Date(base).toISOString() },
-      { id: "demo-2", conversation_id: conversationId, user_name: "Sarah Mitchell", sender: "assistant", message: "Absolutely! I can help with that. What time and how many people will be joining?", created_at: new Date(base + 1).toISOString() },
-      { id: "demo-3", conversation_id: conversationId, user_name: "Sarah Mitchell", sender: "user", message: "Around 7:30 PM for 4 people. Do you have vegetarian options?", created_at: new Date(base + 2).toISOString() },
-      { id: "demo-4", conversation_id: conversationId, user_name: "Sarah Mitchell", sender: "assistant", message: "Yes — we have vegetarian options available. I can also help arrange the reservation.", created_at: new Date(base + 3).toISOString() },
-      { id: "demo-5", conversation_id: conversationId, user_name: "Sarah Mitchell", sender: "user", message: "Perfect. Please reserve it for me.", created_at: new Date(base + 4).toISOString() },
-      { id: "demo-6", conversation_id: conversationId, user_name: "Sarah Mitchell", sender: "system", message: "HUMAN SUPPORT REQUEST", created_at: new Date(base + 5).toISOString() },
-      { id: "demo-7", conversation_id: conversationId, user_name: "Sarah Mitchell", sender: "admin", message: "Hi Sarah — I'm taking over to finalize your reservation.", created_at: new Date(base + 6).toISOString() },
-      { id: "demo-8", conversation_id: conversationId, user_name: "Sarah Mitchell", sender: "admin", message: "Your table for 4 at 7:30 PM is confirmed. See you Saturday!", created_at: new Date(base + 7).toISOString() }
-    ];
-
-    setRows(demoMessages.slice(0, 1));
-
-    const later = (delay, action) => {
-      const timer = setTimeout(action, delay);
-      demoTimersRef.current.push(timer);
-    };
-
-    // Move to Conversations first. The explanation only appears after the
-    // destination section has had time to render.
-    later(5000, () => {
-      setActivePage("conversations");
-      setSelectedUser(conversationId);
-      selectedUserRef.current = conversationId;
-      setMobileConversationView("chat");
-      requestAnimationFrame(() => {
-        setChatFocusMode(true);
-      });
-    });
-
-    // Explain Conversations while that section is already visible.
-    later(6000, () => {
-      setDemoSectionIntro({
-        target: "conversations",
-        title: "Conversations",
-        text: "See customer chats, manage support requests, and follow every conversation with your AI assistant."
-      });
-    });
-
-    // Give the explanation a full five seconds before showing the chat flow.
-    later(11000, () => {
-      setDemoSectionIntro(null);
-    });
-
-    // Show one conversation message at a time, with enough time to read it.
-    [11500, 14800, 18100, 21400, 24700, 28000, 31300].forEach((delay, step) => {
-      later(delay, () => {
-        setRows((current) => {
-          const nextMessage = demoMessages[step + 1];
-          if (current.some((msg) => msg.id === nextMessage.id)) return current;
-          return [...current, nextMessage];
-        });
-      });
-    });
-
-    // Keep the human-support handoff visible and readable before moving on.
-    later(26500, () => {
-      setChatFocusMode(true);
-    });
-
-    // Exit the expanded chat, then give the viewer a moment to notice AI Summary.
-    later(36000, () => {
-      setDemoSummaryHighlight(false);
-      setChatFocusMode(false);
-    });
-
-    later(37000, () => {
-      setDemoSummaryHighlight(true);
-    });
-
-    // Open the AI Summary after its button has been highlighted for four seconds.
-    later(41000, () => {
-      setDemoSummaryHighlight(false);
-      setSummaryData(DEMO_SUMMARY);
-      setSummaryAnimating(false);
-      setSummaryOpen(true);
-
-      requestAnimationFrame(() => {
-        requestAnimationFrame(() => {
-          setSummaryAnimating(true);
-        });
-      });
-    });
-
-    // Leave the AI Summary open long enough to read, then animate it out.
-    later(46000, () => {
-      setSummaryAnimating(false);
-    });
-
-    later(46350, () => {
-      setSummaryOpen(false);
-    });
-
-    // Navigate first, then explain Leads while the correct section is visible.
-    later(48350, () => {
-      setDemoSectionIntro(null);
-      setActivePage("leads");
-    });
-
-    later(49350, () => {
-      setDemoSectionIntro({
-        target: "leads",
-        title: "Leads",
-        text: "Track potential customers and see how interested each lead is."
-      });
-    });
-
-    // Keep each section explanation visible for 5.5 seconds.
-    later(54850, () => {
-      setDemoSectionIntro(null);
-    });
-
-    later(55850, () => {
-      setActivePage("knowledge");
-      setKnowledgeTab("pending");
-    });
-
-    later(56850, () => {
-      setDemoSectionIntro({
-        target: "knowledge",
-        title: "Knowledge Base",
-        text: "Manage the business information your AI assistant uses to answer customers."
-      });
-    });
-
-    later(62350, () => {
-      setDemoSectionIntro(null);
-    });
-
-    // Settings is now actually opened before its explanation appears.
-    later(63350, () => {
-      setActivePage("settings");
-    });
-
-    later(64350, () => {
-      setDemoSectionIntro({
-        target: "settings",
-        title: "Settings",
-        text: "Customize and control how the dashboard and AI assistant behave."
-      });
-    });
-
-    later(69850, () => {
-      setDemoSectionIntro(null);
-    });
-
-    // Return to Dashboard before explaining the final section.
-    later(70850, () => {
-      setActivePage("dashboard");
-    });
-
-    later(71850, () => {
-      setDemoSectionIntro({
-        target: "dashboard",
-        title: "Dashboard",
-        text: "Your central overview for conversations, leads, support activity, and AI performance."
-      });
-    });
-
-    later(77350, () => {
-      setDemoSectionIntro(null);
-    });
-
-    later(80000, () => {
-      finishDemo();
-    });
-  };
-
-  useEffect(() => {
-    return () => clearDemoTimers();
-  }, []);
 
   // LOGIN PAGE
   if (authChecking) {
@@ -1184,26 +892,7 @@ const totalUnread = useMemo(() => {
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-[#030712] via-[#07111f] to-[#0b1220] text-white overflow-x-hidden relative">
-      {demoMode && demoSectionIntro && (
-        <div className="fixed top-5 left-1/2 -translate-x-1/2 z-[80] pointer-events-none w-[min(94vw,620px)]">
-          <div className="relative">
-            <div className="rounded-[28px] border border-cyan-300/45 bg-[#07111f]/96 backdrop-blur-xl px-7 py-5 text-center shadow-[0_0_55px_rgba(34,211,238,0.24)] ring-2 ring-cyan-300/20 demo-intro-blink">
-              <div className="text-[11px] uppercase tracking-[0.30em] text-cyan-300 font-bold">
-                Talking About This Section
-              </div>
-              <div className="mt-2 text-2xl font-extrabold text-white">
-                {demoSectionIntro.title}
-              </div>
-              <div className="mt-2 text-base text-slate-200 leading-relaxed">
-                {demoSectionIntro.text}
-              </div>
-            </div>
-            <div className="absolute -bottom-3 left-1/2 -translate-x-1/2 w-7 h-7 rounded-full bg-[#07111f] border-r border-b border-cyan-300/40 rotate-45"></div>
-            <div className="absolute -bottom-9 left-[46%] w-3.5 h-3.5 rounded-full bg-cyan-300/20 border border-cyan-300/40"></div>
-            <div className="absolute -bottom-14 left-[43%] w-2.5 h-2.5 rounded-full bg-cyan-300/15 border border-cyan-300/30"></div>
-          </div>
-        </div>
-      )}
+      <AskDashboard open={askOpen} onClose={() => setAskOpen(false)} onUnauthorized={forgetSession} />
       <style>{`
         @import url('https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;700;800&display=swap');
 
@@ -1266,17 +955,8 @@ const totalUnread = useMemo(() => {
           animation: chatFocusEnter 280ms cubic-bezier(0.2, 0.75, 0.25, 1) both;
         }
 
-        @keyframes demoIntroBlink {
-          0%, 100% { opacity: 1; }
-          50% { opacity: 0.84; }
-        }
-
-        .demo-intro-blink {
-          animation: demoIntroBlink 1.6s ease-in-out infinite;
-        }
 
         @media (prefers-reduced-motion: reduce) {
-          .demo-intro-blink { animation: none; }
           .chat-focus-enter { animation: none; }
         }
       `}</style>
@@ -1326,11 +1006,9 @@ const totalUnread = useMemo(() => {
                     setMobileConversationView("list");
                   }}
                   className={`w-full flex items-center gap-3 px-4 py-3 rounded-2xl border transition text-left ${
-                    demoSectionIntro?.target === item.id
-                      ? "ring-2 ring-cyan-300/90 ring-offset-4 ring-offset-[#060816] bg-cyan-400/15 border-cyan-300/80 text-cyan-50 shadow-[0_0_42px_rgba(34,211,238,0.38)] scale-[1.07]"
-                      : active
-                        ? "bg-emerald-500/10 border-emerald-500/20 text-emerald-200"
-                        : "bg-white/[0.02] border-white/10 text-slate-300 hover:bg-white/[0.04]"
+                    active
+                      ? "bg-emerald-500/10 border-emerald-500/20 text-emerald-200"
+                      : "bg-white/[0.02] border-white/10 text-slate-300 hover:bg-white/[0.04]"
                   }`}
                 >
                   <span className="text-lg">{item.icon}</span>
@@ -1341,17 +1019,14 @@ const totalUnread = useMemo(() => {
           </div>
 
           <div className="px-4 mt-4">
-            <div className="rounded-2xl border border-white/10 bg-white/[0.03] px-4 py-4">
-              <div className="flex items-center justify-between min-w-0">
-                <div>
-                  <div className="text-sm font-semibold">Ask Vowed Bond</div>
-                  <div className="text-xs text-slate-400">Coming soon</div>
-                </div>
-                <div className="text-xs px-3 py-1 rounded-full bg-emerald-500/10 text-emerald-300 border border-emerald-500/20">
-                  Soon
-                </div>
-              </div>
-            </div>
+            <button type="button" onClick={() => { setAskOpen(true); setMobileSidebarOpen(false); }}
+              className="w-full rounded-2xl border border-emerald-500/20 bg-emerald-500/10 px-4 py-4 text-left transition hover:bg-emerald-500/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-400">
+              <span className="flex items-center justify-between gap-3">
+                <span><span className="block text-sm font-semibold text-emerald-100">Ask Vowed Bond</span>
+                <span className="block text-xs text-emerald-200/75">Website & dashboard insights</span></span>
+                <span aria-hidden="true" className="text-emerald-300">→</span>
+              </span>
+            </button>
           </div>
         </aside>
       </div>
@@ -1394,17 +1069,14 @@ const totalUnread = useMemo(() => {
           </div>
 
           <div className="p-4 border-t border-white/10">
-            <div className="rounded-2xl border border-white/10 bg-white/[0.03] px-4 py-4">
-              <div className="flex items-center justify-between gap-3">
-                <div>
-                  <div className="text-sm font-semibold">Ask Vowed Bond</div>
-                  <div className="text-xs text-slate-400">Coming soon</div>
-                </div>
-                <div className="text-xs px-3 py-1 rounded-full bg-emerald-500/10 text-emerald-300 border border-emerald-500/20">
-                  Soon
-                </div>
-              </div>
-            </div>
+            <button type="button" onClick={() => { setAskOpen(true); setMobileSidebarOpen(false); }}
+              className="w-full rounded-2xl border border-emerald-500/20 bg-emerald-500/10 px-4 py-4 text-left transition hover:bg-emerald-500/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-400">
+              <span className="flex items-center justify-between gap-3">
+                <span><span className="block text-sm font-semibold text-emerald-100">Ask Vowed Bond</span>
+                <span className="block text-xs text-emerald-200/75">Website & dashboard insights</span></span>
+                <span aria-hidden="true" className="text-emerald-300">→</span>
+              </span>
+            </button>
           </div>
         </aside>
 
@@ -1434,19 +1106,6 @@ const totalUnread = useMemo(() => {
                   className="px-3 py-2 rounded-2xl border border-white/10 text-sm text-slate-300 hover:text-white"
                 >
                   Sign out
-                </button>
-                <button
-                  type="button"
-                  onClick={startDemo}
-                  className={`flex items-center gap-2 px-3 py-2 rounded-2xl border transition text-sm font-semibold ${
-                    demoMode
-                      ? "bg-red-500/10 border-red-500/20 text-red-300 hover:bg-red-500/15"
-                      : "bg-cyan-400/10 border-cyan-400/20 text-cyan-300 hover:bg-cyan-400/15"
-                  }`}
-                  title={demoMode ? "Stop demo" : "Start automated dashboard demo"}
-                >
-                  <span className="text-xs">{demoMode ? "■" : "▶"}</span>
-                  <span>{demoMode ? "Stop Demo" : "Demo"}</span>
                 </button>
                 <div className="flex items-center gap-2 bg-emerald-500/10 border border-emerald-500/20 px-3 py-2 rounded-2xl">
                   <div className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse" />
@@ -1510,14 +1169,6 @@ const totalUnread = useMemo(() => {
 
            {chatsError && <p role="alert" className="mb-4 rounded-xl border border-amber-400/30 bg-amber-400/10 p-3 text-sm text-amber-200">{chatsError}</p>}
            {/* PAGE CONTENT */}
-           {demoMode && (
-             <div className="mb-4 flex items-center justify-center">
-               <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-cyan-400/10 border border-cyan-400/20 text-cyan-300 text-xs font-semibold tracking-wide shadow-[0_0_24px_rgba(34,211,238,0.08)]">
-                 <span className="w-2 h-2 rounded-full bg-cyan-300 animate-pulse" />
-                 AUTOMATED PRODUCT DEMO
-               </div>
-             </div>
-           )}
            <div className="min-h-0 min-w-0 w-full max-w-full">
 
   {activePage === "dashboard" && (
@@ -1996,7 +1647,7 @@ const totalUnread = useMemo(() => {
                         {/* AI Summary and actions stay available in the normal view only. */}
                         <button
                           onClick={openSummary}
-                          className={(chatFocusMode ? "hidden" : "relative flex mt-4 lg:mt-0 lg:col-start-1 lg:row-start-2 w-full min-w-0 px-4 py-4 lg:px-3 lg:py-2 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-300 hover:bg-emerald-500/20 transition text-sm font-medium items-center justify-between gap-3 text-left") + (demoSummaryHighlight ? " ring-2 ring-cyan-300/90 ring-offset-4 ring-offset-[#0b1220] bg-cyan-400/15 border-cyan-300/70 shadow-[0_0_38px_rgba(34,211,238,0.34)] scale-[1.04]" : "")}
+                          className={(chatFocusMode ? "hidden" : "relative flex mt-4 lg:mt-0 lg:col-start-1 lg:row-start-2 w-full min-w-0 px-4 py-4 lg:px-3 lg:py-2 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-300 hover:bg-emerald-500/20 transition text-sm font-medium items-center justify-between gap-3 text-left")}
                         >
                           <span className="flex items-center gap-3 min-w-0">
                             <span className="text-xl shrink-0">🧠</span>
@@ -2007,11 +1658,6 @@ const totalUnread = useMemo(() => {
                               </span>
                             </span>
                           </span>
-                          {demoSummaryHighlight && (
-                            <span className="absolute -top-14 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full border border-cyan-300/40 bg-[#07111f] px-4 py-2 text-sm font-bold text-cyan-50 shadow-[0_0_30px_rgba(34,211,238,0.26)]">
-                              Gives an AI-generated summary of this chat
-                            </span>
-                          )}
                           <span className="text-emerald-300 text-lg shrink-0">→</span>
                         </button>
 
@@ -2293,142 +1939,13 @@ const totalUnread = useMemo(() => {
               </div>
             )}
 
-            {activePage === "knowledge" && !demoMode && (
+            {activePage === "knowledge" && (
               <KnowledgePanel rows={knowledgeRows} tab={knowledgeTab} setTab={setKnowledgeTab}
                 loading={knowledgeLoading} loadError={knowledgeError}
                 onRetry={() => setKnowledgeReload(n => n + 1)}
                 onRow={updateKnowledgeRow} onUnauthorized={forgetSession} />
             )}
 
-            {activePage === "knowledge" && demoMode && (
-              <div className="space-y-4">
-
-                <div className="rounded-[32px] border border-white/10 bg-white/[0.04] p-4 md:p-5">
-                  <div className="flex items-center justify-between flex-wrap gap-3">
-                    <div>
-                      <div className="font-semibold text-lg">Knowledge Topics</div>
-                      <div className="text-sm text-slate-400">
-                        Topics grow from real conversations
-                      </div>
-                    </div>
-
-                    <div className="flex gap-2">
-                      {Object.keys(KNOWLEDGE_GROUPS).map((tab) => (
-                        <button
-                          key={tab}
-                          onClick={() => setKnowledgeTab(tab)}
-                          className={`px-3 py-2 rounded-full text-xs border transition capitalize ${
-                            knowledgeTab === tab
-                              ? "bg-emerald-500 text-black border-emerald-400"
-                              : "bg-white/[0.03] border-white/10 text-slate-300 hover:bg-white/[0.05]"
-                          }`}
-                        >
-                          {tab}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div className="mt-5 grid gap-4 lg:grid-cols-2">
-                    {KNOWLEDGE_GROUPS[knowledgeTab].map((topic) => (
-                      <div
-                        key={topic.title}
-                        className="rounded-[28px] border border-white/10 bg-white/[0.03] p-5"
-                      >
-                        <div className="flex items-center justify-between gap-3">
-                          <div>
-                            <div className="text-xs uppercase tracking-[0.25em] text-emerald-400">
-                              {knowledgeTab}
-                            </div>
-                            <h3 className="mt-2 text-xl font-bold">
-                              {topic.title} ({topic.count})
-                            </h3>
-                          </div>
-                          <span
-                            className={`text-xs px-3 py-1 rounded-full border ${
-                              knowledgeTab === "approved"
-                                ? "bg-emerald-500/10 text-emerald-300 border-emerald-500/20"
-                                : knowledgeTab === "pending"
-                                ? "bg-yellow-400/10 text-yellow-300 border-yellow-400/20"
-                                : "bg-slate-500/10 text-slate-300 border-white/10"
-                            }`}
-                          >
-                            {knowledgeTab === "approved"
-                              ? "Approved"
-                              : knowledgeTab === "pending"
-                              ? "Pending"
-                              : "Disabled"}
-                          </span>
-                        </div>
-
-                        <p className="mt-4 text-sm text-slate-400 leading-relaxed">
-                          {topic.sample}
-                        </p>
-
-                        <div className="mt-5 flex flex-wrap gap-2">
-                          {knowledgeTab === "approved" && (
-                            <>
-                              <button
-                                onClick={() => alert("Edit knowledge topic later")}
-                                className="px-3 py-2 rounded-full text-xs border border-white/10 bg-white/[0.03] hover:bg-white/[0.06] transition"
-                              >
-                                Edit
-                              </button>
-                              <button
-                                onClick={() => alert("Disable later")}
-                                className="px-3 py-2 rounded-full text-xs border border-white/10 bg-white/[0.03] hover:bg-white/[0.06] transition"
-                              >
-                                Disable
-                              </button>
-                            </>
-                          )}
-
-                          {knowledgeTab === "pending" && (
-                            <>
-                              <button
-                                onClick={() => alert("Approved and added to chatbot")}
-                                className="px-3 py-2 rounded-full text-xs bg-emerald-500 text-black hover:bg-emerald-400 transition"
-                              >
-                                Approve
-                              </button>
-                              <button
-                                onClick={() => alert("Edit suggestion later")}
-                                className="px-3 py-2 rounded-full text-xs border border-white/10 bg-white/[0.03] hover:bg-white/[0.06] transition"
-                              >
-                                Edit
-                              </button>
-                              <button
-                                onClick={() => alert("Reject suggestion later")}
-                                className="px-3 py-2 rounded-full text-xs border border-red-500/20 text-red-300 bg-red-500/10 hover:bg-red-500/20 transition"
-                              >
-                                Reject
-                              </button>
-                            </>
-                          )}
-
-                          {knowledgeTab === "disabled" && (
-                            <>
-                              <button
-                                onClick={() => alert("Restore later")}
-                                className="px-3 py-2 rounded-full text-xs border border-white/10 bg-white/[0.03] hover:bg-white/[0.06] transition"
-                              >
-                                Restore
-                              </button>
-                              <button
-                                onClick={() => alert("Delete archived topic later")}
-                                className="px-3 py-2 rounded-full text-xs border border-red-500/20 text-red-300 bg-red-500/10 hover:bg-red-500/20 transition"
-                              >
-                                Delete
-                              </button>
-                            </>
-                          )}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              </div>
-            )}
 
             {activePage === "settings" && (
               <div className="grid gap-4 lg:grid-cols-[1.2fr_0.8fr]">

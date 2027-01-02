@@ -1,5 +1,5 @@
 import { sessionConfigured, logSetupIncomplete, makeSession, method, rateBucket, readSession, setSession } from "../lib/security.mjs";
-import { allowRate, chatsRequest, dbConfigured } from "../lib/db.mjs";
+import { allowRate, chatsRequest, dbConfigured, recordSiteView } from "../lib/db.mjs";
 import { parseLeadEvent } from "../lib/lead-events.mjs";
 
 export default async function handler(req, res) {
@@ -9,6 +9,17 @@ export default async function handler(req, res) {
     return res.status(503).json({ error: "Chat setup is incomplete" });
   }
   try {
+    if (req.body?.action === "pageview") {
+      if (!["home", "demo-mobile", "demo-desktop"].includes(req.body.page))
+        return res.status(400).json({ error: "Invalid page" });
+      // Preview deployments must not inflate production page counts.
+      if (process.env.VERCEL && process.env.VERCEL_ENV !== "production")
+        return res.status(200).json({ ok: true });
+      if (!(await allowRate(rateBucket(req, "site-view"), 240, 60)))
+        return res.status(429).json({ error: "Rate limit reached" });
+      await recordSiteView(req.body.page);
+      return res.status(200).json({ ok: true });
+    }
     const current = readSession(req, "visitor");
     if (current) {
       const events = await chatsRequest({ query: {
