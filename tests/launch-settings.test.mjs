@@ -137,7 +137,9 @@ test("builder stops on rate limit and provider failure without storing a chat", 
   assert.equal((await invoke(chat, { body: preview })).code, 429);
   assert.ok(!calls.some(c => c.host === "openrouter.ai"));
   rateAllowed = true; providerOK = false; calls = [];
-  assert.equal((await invoke(chat, { body: preview })).code, 503);
+  const unavailable = await invoke(chat, { body: preview });
+  assert.equal(unavailable.code, 503);
+  assert.match(unavailable.body.error, /credit|spending limit/);
   assert.ok(!calls.some(c => c.path === "/rest/v1/chats"));
 });
 

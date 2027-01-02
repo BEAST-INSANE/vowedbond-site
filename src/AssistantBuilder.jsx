@@ -62,11 +62,15 @@ export default function AssistantBuilder() {
     setMessages(next);
     try {
       const response = await fetch("/api/chat", {
-        method: "POST", credentials: "omit", headers: { "Content-Type": "application/json" },
+        method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "preview", ...config, messages: next }), signal: controller.signal
       });
-      const data = await response.json();
-      if (!response.ok || typeof data.reply !== "string") throw new Error(data.error || "Preview unavailable.");
+      const data = await response.json().catch(() => null);
+      if (!response.ok || typeof data?.reply !== "string") {
+        const message = typeof data?.error === "string" ? data.error :
+          response.status === 429 ? "Preview limit reached. Please try again later." : "AI preview is unavailable right now. Please try again later.";
+        throw new Error(message);
+      }
       if (!controller.signal.aborted) setMessages(old => [...old, { role: "assistant", content: data.reply }]);
     } catch (err) {
       if (!controller.signal.aborted) {
