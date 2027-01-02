@@ -1107,7 +1107,7 @@ const totalUnread = useMemo(() => {
       <div className="min-h-screen bg-gradient-to-br from-[#030712] via-[#07111f] to-[#0b1220] flex items-center justify-center p-6 text-white">
         <div className="w-full max-w-md rounded-[32px] bg-white/5 backdrop-blur-xl border border-white/10 p-8 shadow-[0_0_40px_rgba(0,0,0,0.6)]">
           <div className="flex items-center gap-3 mb-5">
-            <img src="/vowed-bond-wordmark.png" alt="Vowed Bond" className="h-auto w-[112px] max-w-[38%] shrink-0 object-contain" />
+            <img src="/vowed-bond-wordmark.svg" alt="Vowed Bond" className="h-auto w-[112px] max-w-[38%] shrink-0 object-contain" />
             <div>
               <h1 className="text-3xl font-bold">Dashboard</h1>
               <p className="text-slate-400">Vowed Bond Support Center</p>
@@ -1262,7 +1262,7 @@ const totalUnread = useMemo(() => {
         >
           <div className="p-5 border-b border-white/10">
             <div className="flex min-h-[56px] items-center justify-center">
-              <img src="/vowed-bond-wordmark.png" alt="Vowed Bond" className="h-auto w-[190px] max-w-full object-contain" />
+              <img src="/vowed-bond-wordmark.svg" alt="Vowed Bond" className="h-auto w-[190px] max-w-full object-contain" />
             </div>
           </div>
 
@@ -1318,7 +1318,7 @@ const totalUnread = useMemo(() => {
         <aside className="hidden lg:flex fixed inset-y-0 left-0 w-[320px] bg-gradient-to-b from-[#101827] to-[#050816] border-r border-white/10 shadow-[inset_-1px_0_0_rgba(16,185,129,0.12)] flex-col z-40">
           <div className="p-6 border-b border-white/10">
             <div className="flex min-h-[64px] items-center justify-center">
-              <img src="/vowed-bond-wordmark.png" alt="Vowed Bond" className="h-auto w-[220px] max-w-full object-contain" />
+              <img src="/vowed-bond-wordmark.svg" alt="Vowed Bond" className="h-auto w-[220px] max-w-full object-contain" />
             </div>
           </div>
 
