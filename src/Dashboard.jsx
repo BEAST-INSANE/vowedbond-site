@@ -431,11 +431,12 @@ export default function Dashboard() {
 
   // AUTO SCROLL
   useEffect(() => {
-    if (chatRef.current) {
-      setTimeout(() => {
-        chatRef.current.scrollTop = chatRef.current.scrollHeight;
-      }, 100);
-    }
+    const node = chatRef.current;
+    if (!node) return;
+    const timer = setTimeout(() => {
+      if (chatRef.current === node) node.scrollTop = node.scrollHeight;
+    }, 100);
+    return () => clearTimeout(timer);
   }, [selectedUser, activePage, mobileConversationView, rows.length]);
 
   const groupedConversations = useMemo(() => {
