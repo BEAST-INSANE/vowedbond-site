@@ -10,7 +10,8 @@
     "test:knowledge": "node --test tests/knowledge.test.mjs",
     "test:visitor": "node --test tests/visitor-recovery.test.mjs",
     "test:leads": "node --test tests/leads.test.mjs",
-    "test": "npm run test:security && npm run test:knowledge && npm run test:visitor && npm run test:leads"
+    "test:staff": "node --test tests/staff-replies.test.mjs",
+    "test": "npm run test:security && npm run test:knowledge && npm run test:visitor && npm run test:leads && npm run test:staff"
   },
   "dependencies": {
     "react-router-dom": "^6.28.0",
